@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Setup Guide — AI Goat</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/docs.css" />
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div class="logo">
+        <a href="index.html" style="display:flex;align-items:center;gap:12px;text-decoration:none">
+          <span class="logo-icon">🐐</span>
+          <div><h1>AI Goat</h1><p>AIsecOps &amp; MLOps Lab</p></div>
+        </a>
+      </div>
+      <nav>
+        <a href="index.html">Home</a>
+        <a href="getting-started.html">Docs</a>
+        <a href="concepts.html">Concepts</a>
+      </nav>
+    </div>
+  </header>
+
+  <div class="docs-layout">
+    <aside class="docs-sidebar" id="docs-sidebar"></aside>
+
+    <main class="docs-content">
+      <div class="page-header">
+        <div class="breadcrumb"><a href="index.html">Home</a> / <a href="getting-started.html">Getting Started</a> / Setup Guide</div>
+        <h1>Setup Guide</h1>
+        <p class="lead">Install the prerequisites and get AI Goat running on your Mac in under 10 minutes.</p>
+      </div>
+
+      <div class="toc">
+        <h4>On This Page</h4>
+        <ol>
+          <li><a href="#prerequisites">Prerequisites</a></li>
+          <li><a href="#install-docker">Step 1 — Install Docker Desktop</a></li>
+          <li><a href="#install-terraform">Step 2 — Install Terraform</a></li>
+          <li><a href="#install-python">Step 3 — Install Python Tools (optional)</a></li>
+          <li><a href="#clone-start">Step 4 — Clone &amp; Start the Lab</a></li>
+          <li><a href="#verify">Step 5 — Verify Everything Works</a></li>
+          <li><a href="#stop-reset">Stopping &amp; Resetting</a></li>
+          <li><a href="#troubleshooting">Troubleshooting</a></li>
+        </ol>
+      </div>
+
+      <h2 id="prerequisites">Prerequisites</h2>
+      <p>You need three tools installed on your Mac before running AI Goat:</p>
+
+      <div class="concept-box">
+        <h4>🐳 Docker Desktop</h4>
+        <p><strong>What it is:</strong> Docker lets you run applications in isolated containers — like lightweight virtual machines. AI Goat uses Docker to run all its services (the LLM API, MLflow, Jupyter, etc.) in isolation so they don't interfere with your system.</p>
+      </div>
+
+      <div class="concept-box">
+        <h4>🏗️ Terraform</h4>
+        <p><strong>What it is:</strong> Terraform is an Infrastructure-as-Code (IaC) tool. Instead of manually starting containers with <code>docker run</code>, you define all your infrastructure in code files (<code>.tf</code> files) and Terraform creates everything for you in one command. Used by companies worldwide to manage cloud infrastructure.</p>
+      </div>
+
+      <div class="concept-box">
+        <h4>🐍 Python 3.10+</h4>
+        <p><strong>What it is:</strong> The programming language used to write the exploit scripts in several scenarios. Most Macs already have Python installed. You also need <code>pip</code> to install a few packages for some exercises.</p>
+      </div>
+
+      <!-- DOCKER -->
+      <h2 id="install-docker">Step 1 — Install Docker Desktop</h2>
+
+      <div class="step-card" data-step="Option A — Download">
+        <h3>Download from the official site</h3>
+        <p>Go to <strong>docker.com/products/docker-desktop</strong> and download the Mac installer (choose Apple Silicon if you have an M1/M2/M3 Mac, or Intel for older Macs).</p>
+        <p>Run the <code>.dmg</code>, drag Docker to Applications, and open it. Wait for the whale icon in your menu bar to stop animating — Docker is ready when the icon is still.</p>
+      </div>
+
+      <div class="step-card" data-step="Option B — Homebrew">
+        <h3>Install with Homebrew</h3>
+        <p>If you have <a href="https://brew.sh" target="_blank">Homebrew</a> installed (recommended for developers), run:</p>
+        <pre>
+          <div class="code-header">Terminal</div>
+          <div class="code-body"><code>brew install --cask docker</code></div>
+        </pre>
+        <p>Then open Docker from your Applications folder.</p>
+      </div>
+
+      <p>Verify Docker is running:</p>
+      <pre>
+        <div class="code-header">Terminal — verify Docker</div>
+        <div class="code-body"><code>docker --version
+docker run hello-world</code></div>
+      </pre>
+      <div class="expected-output">
+        <div class="code-header">Expected output</div>
+        <div class="code-body"><code>Docker version 25.x.x, build ...
+Hello from Docker!</code></div>
+      </div>
+
+      <!-- TERRAFORM -->
+      <h2 id="install-terraform">Step 2 — Install Terraform</h2>
+      <p>The easiest way on Mac is Homebrew:</p>
+      <pre>
+        <div class="code-header">Terminal</div>
+        <div class="code-body"><code>brew tap hashicorp/tap
+brew install hashicorp/tap/terraform</code></div>
+      </pre>
+
+      <p>Verify the installation:</p>
+      <pre>
+        <div class="code-header">Terminal — verify Terraform</div>
+        <div class="code-body"><code>terraform --version</code></div>
+      </pre>
+      <div class="expected-output">
+        <div class="code-header">Expected output</div>
+        <div class="code-body"><code>Terraform v1.x.x
+on darwin_arm64</code></div>
+      </div>
+
+      <div class="callout callout-info">
+        <div class="callout-title">ℹ️ No Homebrew?</div>
+        <p>Download the Terraform binary directly from <strong>developer.hashicorp.com/terraform/install</strong>. Choose macOS, download the zip, unzip it, and move the <code>terraform</code> binary to <code>/usr/local/bin/</code>.</p>
+      </div>
+
+      <!-- PYTHON -->
+      <h2 id="install-python">Step 3 — Install Python Tools (optional)</h2>
+      <p>You only need these for Scenarios 03 and 05, which involve running Python scripts locally to craft payloads or interact with MLflow.</p>
+      <pre>
+        <div class="code-header">Terminal — install Python packages for exploit scripts</div>
+        <div class="code-body"><code># Check your Python version (needs 3.10+)
+python3 --version
+
+# Install packages needed for the lab exercises
+pip3 install mlflow scikit-learn requests</code></div>
+      </pre>
+
+      <!-- CLONE AND START -->
+      <h2 id="clone-start">Step 4 — Clone &amp; Start the Lab</h2>
+      <pre>
+        <div class="code-header">Terminal</div>
+        <div class="code-body"><code># Clone the repository
+git clone https://github.com/your-org/ai-goat.git
+cd ai-goat
+
+# Make scripts executable (only needed once)
+chmod +x start.sh stop.sh
+
+# Start the lab
+./start.sh</code></div>
+      </pre>
+
+      <p>What happens when you run <code>./start.sh</code>:</p>
+      <ol>
+        <li>Terraform reads all the <code>.tf</code> files in the project.</li>
+        <li>It builds Docker images for the Web UI, LLM API, and Jupyter Lab.</li>
+        <li>It pulls the official MLflow image from the internet.</li>
+        <li>It starts all four containers and connects them on a shared Docker network.</li>
+        <li>Your browser opens at <code>http://localhost:8080</code>.</li>
+      </ol>
+
+      <div class="callout callout-warning">
+        <div class="callout-title">⏱️ First Run Takes Longer</div>
+        <p>The first time you run <code>./start.sh</code>, Docker needs to download and build images. This can take 3–8 minutes depending on your internet speed. Subsequent starts are much faster.</p>
+      </div>
+
+      <!-- VERIFY -->
+      <h2 id="verify">Step 5 — Verify Everything Works</h2>
+      <p>Open each URL in your browser and confirm you see a response:</p>
+
+      <pre>
+        <div class="code-header">Terminal — quick health checks</div>
+        <div class="code-body"><code># Check the LLM API health endpoint
+curl http://localhost:8000/health
+
+# List MLflow experiments
+curl http://localhost:5000/api/2.0/mlflow/experiments/list</code></div>
+      </pre>
+
+      <div class="expected-output">
+        <div class="code-header">LLM API response</div>
+        <div class="code-body"><code>{"status": "ok", "service": "ai-goat-llm-api"}</code></div>
+      </div>
+
+      <p>Also visit <a href="http://localhost:8000/docs" target="_blank">localhost:8000/docs</a> — you should see the interactive Swagger API documentation.</p>
+
+      <!-- STOP AND RESET -->
+      <h2 id="stop-reset">Stopping &amp; Resetting</h2>
+      <pre>
+        <div class="code-header">Stop the lab</div>
+        <div class="code-body"><code>./stop.sh</code></div>
+      </pre>
+      <p>This runs <code>terraform destroy</code>, which stops and removes all containers. Your lab files are untouched — run <code>./start.sh</code> again anytime to restart fresh.</p>
+
+      <div class="callout callout-info">
+        <div class="callout-title">ℹ️ MLflow Data</div>
+        <p>MLflow stores its experiment data in a Docker volume (<code>ai-goat-mlflow-data</code>). It persists across restarts. To fully reset MLflow, run: <code>docker volume rm ai-goat-mlflow-data</code> after stopping the lab.</p>
+      </div>
+
+      <!-- TROUBLESHOOTING -->
+      <h2 id="troubleshooting">Troubleshooting</h2>
+
+      <div class="step-card" data-step="Problem">
+        <h3>Port already in use</h3>
+        <p>If you see an error like <code>port 8080 is already in use</code>, another process is using that port. Either stop that process, or change the port in <code>variables.tf</code>:</p>
+        <pre>
+          <div class="code-header">variables.tf — change port</div>
+          <div class="code-body"><code>variable "web_ui_port" {
+  default = 8081   # change from 8080 to any free port
+}</code></div>
+        </pre>
+      </div>
+
+      <div class="step-card" data-step="Problem">
+        <h3>Docker daemon not running</h3>
+        <p>Make sure Docker Desktop is open. Look for the whale icon in your Mac menu bar. If it's not there, open Docker from Applications.</p>
+      </div>
+
+      <div class="step-card" data-step="Problem">
+        <h3>Terraform provider download fails</h3>
+        <p>This usually means a firewall or proxy is blocking the download. Try running on a different network, or download the provider manually and place it in the Terraform plugin cache.</p>
+      </div>
+
+      <div class="step-card" data-step="Problem">
+        <h3>Container exits immediately</h3>
+        <p>Check the logs to see what went wrong:</p>
+        <pre>
+          <div class="code-header">Terminal — check container logs</div>
+          <div class="code-body"><code>docker logs ai-goat-llm-api
+docker logs ai-goat-mlflow</code></div>
+        </pre>
+      </div>
+
+      <div class="doc-nav">
+        <a href="getting-started.html" class="doc-nav-btn">
+          <span>← Previous</span>
+          <strong>Getting Started</strong>
+        </a>
+        <a href="concepts.html" class="doc-nav-btn" style="text-align:right">
+          <span>Next →</span>
+          <strong>Key Concepts</strong>
+        </a>
+      </div>
+    </main>
+  </div>
+
+  <script src="js/sidebar.js"></script>
+  <script>renderSidebar("setup")</script>
+</body>
+</html>

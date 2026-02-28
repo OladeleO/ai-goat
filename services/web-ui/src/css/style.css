@@ -1,0 +1,191 @@
+/* ======================================
+   AI Goat — Lab Portal Styles
+   ====================================== */
+
+:root {
+  --bg:        #0d1117;
+  --bg-card:   #161b22;
+  --bg-card2:  #1c2128;
+  --border:    #30363d;
+  --text:      #e6edf3;
+  --text-muted:#8b949e;
+  --accent:    #58a6ff;
+  --accent2:   #3fb950;
+  --red:       #f85149;
+  --yellow:    #d29922;
+  --green:     #3fb950;
+  --radius:    10px;
+  --font:      'Segoe UI', system-ui, sans-serif;
+  --mono:      'JetBrains Mono', 'Fira Code', monospace;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.6;
+}
+
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+code {
+  font-family: var(--mono);
+  background: var(--bg-card2);
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 0.85em;
+  color: #ff7b72;
+}
+
+/* ---- Header ---- */
+header {
+  background: var(--bg-card);
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+.header-inner {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 24px;
+  height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.logo { display: flex; align-items: center; gap: 12px; }
+.logo-icon { font-size: 2rem; }
+.logo h1 { font-size: 1.3rem; font-weight: 700; color: var(--text); }
+.logo p { font-size: 0.75rem; color: var(--text-muted); }
+nav { display: flex; gap: 24px; }
+nav a { color: var(--text-muted); font-size: 0.9rem; transition: color .2s; }
+nav a:hover { color: var(--text); text-decoration: none; }
+
+/* ---- Hero ---- */
+.hero {
+  background: linear-gradient(135deg, #0d1117 0%, #161b22 100%);
+  border-bottom: 1px solid var(--border);
+  padding: 80px 24px;
+  text-align: center;
+}
+.hero-inner { max-width: 700px; margin: 0 auto; }
+.hero h2 { font-size: 2.5rem; font-weight: 800; margin-bottom: 16px; }
+.hero p { color: var(--text-muted); margin-bottom: 12px; font-size: 1.05rem; }
+.btn {
+  display: inline-block;
+  margin-top: 24px;
+  padding: 12px 28px;
+  background: var(--accent);
+  color: #000;
+  border-radius: var(--radius);
+  font-weight: 600;
+  transition: background .2s;
+}
+.btn:hover { background: #79b8ff; text-decoration: none; }
+
+/* ---- Sections ---- */
+.container { max-width: 1200px; margin: 0 auto; padding: 0 24px; }
+.services, .scenarios { padding: 64px 0; }
+.services h2, .scenarios h2 { font-size: 1.8rem; font-weight: 700; margin-bottom: 32px; }
+
+/* ---- Service Cards ---- */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 20px;
+}
+.card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 24px;
+  display: block;
+  transition: border-color .2s, transform .2s;
+  color: var(--text);
+}
+.card:hover { border-color: var(--accent); transform: translateY(-2px); text-decoration: none; }
+.card-icon { font-size: 2rem; display: block; margin-bottom: 12px; }
+.card h3 { font-size: 1.1rem; margin-bottom: 8px; }
+.card p { color: var(--text-muted); font-size: 0.9rem; margin-bottom: 12px; }
+
+/* ---- Badges ---- */
+.badge {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 20px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.badge-red    { background: rgba(248,81,73,0.15); color: var(--red);    border: 1px solid var(--red); }
+.badge-yellow { background: rgba(210,153,34,0.15); color: var(--yellow); border: 1px solid var(--yellow); }
+.badge-green  { background: rgba(63,185,80,0.15); color: var(--green);  border: 1px solid var(--green); }
+.badge-blue   { background: rgba(88,166,255,0.15); color: var(--accent); border: 1px solid var(--accent); }
+
+/* ---- Filter Bar ---- */
+.filter-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 28px; }
+.filter-btn {
+  padding: 6px 16px;
+  border-radius: 20px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 0.85rem;
+  transition: all .2s;
+}
+.filter-btn:hover, .filter-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #000;
+}
+
+/* ---- Scenario Grid ---- */
+.scenario-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 20px;
+}
+.scenario-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: border-color .2s, transform .2s;
+}
+.scenario-card:hover { border-color: var(--accent); transform: translateY(-2px); }
+.scenario-card.hidden { display: none; }
+.scenario-header { display: flex; align-items: center; gap: 10px; }
+.scenario-num { font-family: var(--mono); color: var(--text-muted); font-size: 0.8rem; }
+.scenario-title { font-size: 1rem; font-weight: 600; }
+.scenario-desc { color: var(--text-muted); font-size: 0.88rem; }
+.scenario-tags { display: flex; gap: 6px; flex-wrap: wrap; }
+.scenario-footer { display: flex; justify-content: space-between; align-items: center; margin-top: auto; }
+.scenario-link {
+  display: inline-block;
+  padding: 6px 16px;
+  background: var(--accent);
+  color: #000;
+  border-radius: 6px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  transition: background .2s;
+}
+.scenario-link:hover { background: #79b8ff; text-decoration: none; }
+.difficulty { font-size: 0.78rem; color: var(--text-muted); }
+
+/* ---- Footer ---- */
+footer {
+  border-top: 1px solid var(--border);
+  padding: 32px 24px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+footer p + p { margin-top: 6px; }

@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Goat — AIsecOps & MLOps Lab</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div class="logo">
+        <span class="logo-icon">🐐</span>
+        <div>
+          <h1>AI Goat</h1>
+          <p>AIsecOps &amp; MLOps Hands-On Lab</p>
+        </div>
+      </div>
+      <nav>
+        <a href="getting-started.html">Docs</a>
+        <a href="concepts.html">Concepts</a>
+        <a href="setup.html">Setup</a>
+        <a href="#scenarios">Scenarios</a>
+      </nav>
+    </div>
+  </header>
+
+  <section class="hero">
+    <div class="hero-inner">
+      <h2>Welcome to AI Goat</h2>
+      <p>An intentionally vulnerable AI/ML environment for learning <strong>AIsecOps</strong> and <strong>MLOps</strong> — inspired by Kubernetes Goat.</p>
+      <p>Explore real vulnerabilities in LLM APIs, ML pipelines, and model serving. Fix them. Understand them.</p>
+      <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:24px">
+        <a href="getting-started.html" class="btn">Get Started →</a>
+        <a href="#scenarios" class="btn" style="background:transparent;border:1px solid rgba(88,166,255,0.5);color:#58a6ff">Browse Scenarios</a>
+      </div>
+    </div>
+  </section>
+
+  <section style="background:#161b22;border-bottom:1px solid #30363d;padding:32px 24px">
+    <div class="container" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;text-align:center">
+      <a href="getting-started.html" style="padding:20px;border:1px solid #30363d;border-radius:10px;text-decoration:none;color:#e6edf3;transition:border-color .2s" onmouseover="this.style.borderColor='#58a6ff'" onmouseout="this.style.borderColor='#30363d'">
+        <div style="font-size:1.8rem;margin-bottom:8px">📖</div>
+        <div style="font-weight:600;margin-bottom:4px">Introduction</div>
+        <div style="font-size:0.82rem;color:#8b949e">What is AI Goat and how it works</div>
+      </a>
+      <a href="setup.html" style="padding:20px;border:1px solid #30363d;border-radius:10px;text-decoration:none;color:#e6edf3;transition:border-color .2s" onmouseover="this.style.borderColor='#58a6ff'" onmouseout="this.style.borderColor='#30363d'">
+        <div style="font-size:1.8rem;margin-bottom:8px">🛠️</div>
+        <div style="font-weight:600;margin-bottom:4px">Setup Guide</div>
+        <div style="font-size:0.82rem;color:#8b949e">Install Docker, Terraform, and start the lab</div>
+      </a>
+      <a href="concepts.html" style="padding:20px;border:1px solid #30363d;border-radius:10px;text-decoration:none;color:#e6edf3;transition:border-color .2s" onmouseover="this.style.borderColor='#58a6ff'" onmouseout="this.style.borderColor='#30363d'">
+        <div style="font-size:1.8rem;margin-bottom:8px">🧠</div>
+        <div style="font-weight:600;margin-bottom:4px">Key Concepts</div>
+        <div style="font-size:0.82rem;color:#8b949e">LLMs, MLOps, APIs, pickle — explained simply</div>
+      </a>
+      <a href="scenarios/01-prompt-injection.html" style="padding:20px;border:1px solid #30363d;border-radius:10px;text-decoration:none;color:#e6edf3;transition:border-color .2s" onmouseover="this.style.borderColor='#3fb950'" onmouseout="this.style.borderColor='#30363d'">
+        <div style="font-size:1.8rem;margin-bottom:8px">🚀</div>
+        <div style="font-weight:600;margin-bottom:4px">First Scenario</div>
+        <div style="font-size:0.82rem;color:#8b949e">Start with Prompt Injection — beginner level</div>
+      </a>
+    </div>
+  </section>
+
+  <section id="services" class="services">
+    <div class="container">
+      <h2>Lab Services</h2>
+      <div class="cards">
+        <a class="card" href="http://localhost:8000/docs" target="_blank">
+          <span class="card-icon">🤖</span>
+          <h3>LLM API</h3>
+          <p>Vulnerable language model API. Target for prompt injection, key exposure, and unsafe deserialization scenarios.</p>
+          <span class="badge badge-red">Vulnerable</span>
+        </a>
+        <a class="card" href="http://localhost:5000" target="_blank">
+          <span class="card-icon">📊</span>
+          <h3>MLflow</h3>
+          <p>ML experiment tracking server. Used in pipeline poisoning and model registry tampering scenarios.</p>
+          <span class="badge badge-yellow">MLOps</span>
+        </a>
+        <a class="card" href="http://localhost:8888/lab?token=aigoat" target="_blank">
+          <span class="card-icon">📓</span>
+          <h3>Jupyter Lab</h3>
+          <p>Interactive notebooks for ML exercises. Token: <code>aigoat</code></p>
+          <span class="badge badge-green">Lab</span>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <section id="scenarios" class="scenarios">
+    <div class="container">
+      <h2>Scenarios</h2>
+
+      <div class="filter-bar">
+        <button class="filter-btn active" data-filter="all">All</button>
+        <button class="filter-btn" data-filter="beginner">Beginner</button>
+        <button class="filter-btn" data-filter="intermediate">Intermediate</button>
+        <button class="filter-btn" data-filter="advanced">Advanced</button>
+        <button class="filter-btn" data-filter="aisecops">AIsecOps</button>
+        <button class="filter-btn" data-filter="mlops">MLOps</button>
+      </div>
+
+      <div class="scenario-grid" id="scenario-grid">
+        <!-- Populated by scenarios.js -->
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <p>
+      <a href="getting-started.html">Introduction</a> &nbsp;·&nbsp;
+      <a href="setup.html">Setup Guide</a> &nbsp;·&nbsp;
+      <a href="concepts.html">Key Concepts</a> &nbsp;·&nbsp;
+      <a href="https://owasp.org/www-project-top-10-for-large-language-model-applications/" target="_blank">OWASP LLM Top 10</a> &nbsp;·&nbsp;
+      <a href="https://atlas.mitre.org/" target="_blank">MITRE ATLAS</a>
+    </p>
+    <p style="margin-top:12px">AI Goat — For educational use only. Do not deploy in production environments.</p>
+    <p>Inspired by <a href="https://madhuakula.com/kubernetes-goat/" target="_blank">Kubernetes Goat</a> by Madhu Akula.</p>
+  </footer>
+
+  <script src="js/scenarios.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

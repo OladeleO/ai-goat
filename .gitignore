@@ -1,0 +1,95 @@
+# ── Terraform ──────────────────────────────────────────────────
+# State files contain plaintext secrets — NEVER commit these
+*.tfstate
+*.tfstate.backup
+*.tfstate.*.backup
+
+# Terraform working directory — provider binaries (~200MB)
+.terraform/
+.terraform.lock.hcl
+
+# Terraform variable files may contain real secrets
+*.tfvars
+# Exception: the example file is safe to commit
+!terraform.tfvars.example
+
+# Terraform crash log
+crash.log
+crash.*.log
+
+# Terraform plan output (may contain sensitive values)
+*.tfplan
+
+# ── Python ─────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+.eggs/
+pip-log.txt
+pip-delete-this-directory.txt
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Pytest
+.pytest_cache/
+
+# ── Jupyter ────────────────────────────────────────────────────
+.ipynb_checkpoints/
+*/.ipynb_checkpoints/
+
+# ── Docker ─────────────────────────────────────────────────────
+# Docker contexts and temp files
+*.dockerignore
+
+# ── ML artifacts ───────────────────────────────────────────────
+# Never commit trained model files — they can contain pickle
+*.pkl
+*.pickle
+*.joblib
+*.h5
+*.pt
+*.pth
+*.onnx
+
+# MLflow local tracking (if run outside Docker)
+mlruns/
+mlartifacts/
+
+# ── Secrets & credentials ──────────────────────────────────────
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa
+id_ed25519
+*.credentials
+secrets.json
+credentials.json
+
+# ── OS & editor ────────────────────────────────────────────────
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.swp
+*.swo
+*~

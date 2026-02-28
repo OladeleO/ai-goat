@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Getting Started — AI Goat</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/docs.css" />
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div class="logo">
+        <a href="index.html" style="display:flex;align-items:center;gap:12px;text-decoration:none">
+          <span class="logo-icon">🐐</span>
+          <div><h1>AI Goat</h1><p>AIsecOps &amp; MLOps Lab</p></div>
+        </a>
+      </div>
+      <nav>
+        <a href="index.html">Home</a>
+        <a href="getting-started.html">Docs</a>
+        <a href="concepts.html">Concepts</a>
+      </nav>
+    </div>
+  </header>
+
+  <div class="docs-layout">
+    <aside class="docs-sidebar" id="docs-sidebar"></aside>
+
+    <main class="docs-content">
+      <div class="page-header">
+        <div class="breadcrumb"><a href="index.html">Home</a> / Getting Started</div>
+        <h1>Welcome to AI Goat</h1>
+        <p class="lead">AI Goat is a hands-on security training lab that teaches you how real-world AI and machine learning systems get attacked — and how to defend them. You learn by doing: every scenario runs live services on your own computer.</p>
+        <div class="meta-row">
+          <span class="badge badge-green">Beginner Friendly</span>
+          <span class="badge badge-blue">Self-Paced</span>
+        </div>
+      </div>
+
+      <div class="toc">
+        <h4>On This Page</h4>
+        <ol>
+          <li><a href="#what-is-ai-goat">What is AI Goat?</a></li>
+          <li><a href="#who-is-it-for">Who Is It For?</a></li>
+          <li><a href="#how-it-works">How It Works</a></li>
+          <li><a href="#services">Lab Services</a></li>
+          <li><a href="#learning-path">Recommended Learning Path</a></li>
+          <li><a href="#rules">Rules of the Lab</a></li>
+        </ol>
+      </div>
+
+      <!-- WHAT IS AI GOAT -->
+      <h2 id="what-is-ai-goat">What is AI Goat?</h2>
+      <p>AI Goat is an <strong>intentionally vulnerable</strong> AI/ML environment. That means we deliberately built insecure services so you can practise finding and exploiting real vulnerabilities in a safe, legal environment.</p>
+      <p>It is inspired by <strong>Kubernetes Goat</strong> and <strong>DVWA (Damn Vulnerable Web Application)</strong> — tools used worldwide to teach security by letting students attack systems they have permission to attack.</p>
+
+      <div class="concept-box">
+        <h4>💡 Why "intentionally vulnerable"?</h4>
+        <p>You cannot learn to defend a system without understanding how it is attacked. AI Goat gives you a real LLM API, a real MLflow server, and a real Jupyter environment — all configured with the same mistakes developers make in production. You attack them here, you understand them everywhere.</p>
+      </div>
+
+      <div class="callout callout-danger">
+        <div class="callout-title">⚠️ Important Warning</div>
+        <p>Never use what you learn here against systems you do not own or have explicit permission to test. Unauthorised access to computer systems is illegal. This lab is for <strong>education only</strong>.</p>
+      </div>
+
+      <!-- WHO IS IT FOR -->
+      <h2 id="who-is-it-for">Who Is It For?</h2>
+      <p>AI Goat is designed for three levels:</p>
+      <ul>
+        <li><strong>Beginners</strong> — You know how to open a terminal and run commands, but you have never done security before. We explain every concept from scratch.</li>
+        <li><strong>Intermediate</strong> — You know Python and have done some CTF challenges or web security, but AI/ML security is new to you.</li>
+        <li><strong>Advanced</strong> — You are comfortable with MLOps tools (MLflow, Kubernetes, CI/CD) and want to understand the security implications.</li>
+      </ul>
+      <p>Each scenario is labelled with its difficulty level. Start from the beginning if you are new.</p>
+
+      <!-- HOW IT WORKS -->
+      <h2 id="how-it-works">How It Works</h2>
+      <p>When you run <code>./start.sh</code>, Terraform uses the Docker provider to spin up four containerised services on your computer:</p>
+
+      <div class="attack-flow">
+        <pre><code>
+  Your Computer
+  ┌─────────────────────────────────────────────────────────────────┐
+  │                                                                 │
+  │   ./start.sh  ──→  terraform apply                              │
+  │                          │                                      │
+  │              ┌───────────┴─────────────┐                        │
+  │              ▼                         ▼                        │
+  │   ┌──────────────────┐     ┌──────────────────┐                 │
+  │   │  Web UI          │     │  LLM API         │                 │
+  │   │  localhost:8080  │     │  localhost:8000  │                 │
+  │   │  (Nginx)         │     │  (FastAPI)       │                 │
+  │   └──────────────────┘     └──────────────────┘                 │
+  │              ▼                         ▼                        │
+  │   ┌──────────────────┐     ┌──────────────────┐                 │
+  │   │  MLflow          │     │  Jupyter Lab     │                 │
+  │   │  localhost:5000  │     │  localhost:8888  │                 │
+  │   └──────────────────┘     └──────────────────┘                 │
+  │                                                                 │
+  │   You read scenarios in the browser  ──→  attack services       │
+  │   in your terminal                                              │
+  └─────────────────────────────────────────────────────────────────┘
+        </code></pre>
+      </div>
+
+      <p>All traffic stays on your own machine. Nothing is sent to the internet. You are both the attacker and the defender.</p>
+
+      <!-- SERVICES -->
+      <h2 id="services">Lab Services</h2>
+
+      <div class="step-card" data-step="Service 1">
+        <h3>Web UI — localhost:8080</h3>
+        <p>This is where you are right now. The scenario documentation portal lists all exercises, explains the vulnerabilities, and gives you step-by-step instructions. Think of it as your mission briefing room.</p>
+        <p><strong>Technology:</strong> Static HTML/CSS/JS served by Nginx inside Docker.</p>
+      </div>
+
+      <div class="step-card" data-step="Service 2">
+        <h3>LLM API — localhost:8000</h3>
+        <p>A simulated Large Language Model API built with FastAPI. It mimics the structure of real AI APIs (like OpenAI's) but with intentional security vulnerabilities. No real AI model or API key is needed — the responses are simulated.</p>
+        <p><strong>Technology:</strong> Python + FastAPI. Interactive API docs at <a href="http://localhost:8000/docs" target="_blank">localhost:8000/docs</a>.</p>
+      </div>
+
+      <div class="step-card" data-step="Service 3">
+        <h3>MLflow — localhost:5000</h3>
+        <p>A real MLflow tracking server — the same tool used by data science teams worldwide to track machine learning experiments and manage model versions. It is running without authentication, which is a common misconfiguration in real deployments.</p>
+        <p><strong>Technology:</strong> MLflow 2.11 + SQLite backend.</p>
+      </div>
+
+      <div class="step-card" data-step="Service 4">
+        <h3>Jupyter Lab — localhost:8888</h3>
+        <p>An interactive Python notebook environment. Use it for the MLOps scenarios — it has scikit-learn, pandas, and the MLflow client pre-installed. Access token is <code>aigoat</code>.</p>
+        <p><strong>Technology:</strong> Jupyter scipy-notebook + Python 3.11.</p>
+      </div>
+
+      <!-- LEARNING PATH -->
+      <h2 id="learning-path">Recommended Learning Path</h2>
+      <p>If you are new, follow this order. Each scenario builds on knowledge from the previous one.</p>
+
+      <ol>
+        <li>
+          <strong>Read <a href="concepts.html">Key Concepts</a></strong> first — understand what LLMs, APIs, and MLOps are before you attack them.
+        </li>
+        <li>
+          <strong><a href="setup.html">Setup Guide</a></strong> — Install Docker and Terraform, clone the repo, run <code>./start.sh</code>.
+        </li>
+        <li>
+          <strong><a href="scenarios/01-prompt-injection.html">Scenario 01: Prompt Injection</a></strong> — The most fundamental LLM vulnerability. Beginner-level.
+        </li>
+        <li>
+          <strong><a href="scenarios/04-api-key-exposure.html">Scenario 04: API Key Exposure</a></strong> — Find secrets left exposed in a debug endpoint. Beginner-level.
+        </li>
+        <li>
+          <strong><a href="scenarios/02-insecure-output.html">Scenario 02: Insecure Output Handling</a></strong> — LLM output used to trigger XSS. Intermediate.
+        </li>
+        <li>
+          <strong><a href="scenarios/03-model-poisoning.html">Scenario 03: Model Poisoning</a></strong> — Pickle deserialization RCE. Intermediate.
+        </li>
+        <li>
+          <strong><a href="scenarios/05-mlops-pipeline.html">Scenario 05: MLOps Pipeline Poisoning</a></strong> — Tamper with MLflow to register a backdoored model. Advanced.
+        </li>
+      </ol>
+
+      <!-- RULES -->
+      <h2 id="rules">Rules of the Lab</h2>
+      <ul>
+        <li>✅ Attack any service running on <code>localhost</code> — that is what they are there for.</li>
+        <li>✅ Modify, break, and reset the services as many times as you like.</li>
+        <li>✅ Look at the source code in <code>services/llm-api/app.py</code> — understanding why the code is vulnerable is the goal.</li>
+        <li>❌ Do not use these techniques on any system you do not own.</li>
+        <li>❌ Do not deploy this lab on a public network — it is intentionally insecure.</li>
+      </ul>
+
+      <div class="callout callout-success">
+        <div class="callout-title">✅ Ready to start?</div>
+        <p>Go to the <a href="setup.html">Setup Guide</a> to install the prerequisites and start the lab, then begin with <a href="scenarios/01-prompt-injection.html">Scenario 01: Prompt Injection</a>.</p>
+      </div>
+
+      <div class="doc-nav">
+        <div></div>
+        <a href="setup.html" class="doc-nav-btn" style="text-align:right">
+          <span>Next →</span>
+          <strong>Setup Guide</strong>
+        </a>
+      </div>
+    </main>
+  </div>
+
+  <script src="js/sidebar.js"></script>
+  <script>renderSidebar("getting-started")</script>
+</body>
+</html>

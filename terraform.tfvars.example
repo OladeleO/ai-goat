@@ -1,0 +1,30 @@
+# ================================================================
+# AI Goat — Terraform Variable Overrides
+# ================================================================
+# Copy this file to terraform.tfvars and edit as needed.
+#
+#   cp terraform.tfvars.example terraform.tfvars
+#
+# terraform.tfvars is gitignored. Never commit it.
+# This example file IS safe to commit — it contains no real secrets.
+# ================================================================
+
+# ── Port configuration ──────────────────────────────────────────
+# Change these if any default port is already in use on your machine.
+# Common conflicts:
+#   5000 — macOS AirPlay Receiver uses this port on macOS 12+
+#          Fix: System Settings → AirDrop & Handoff → disable AirPlay Receiver
+#          Or: change mlflow_port to 5001 here.
+
+web_ui_port  = 8080
+llm_api_port = 8000
+mlflow_port  = 5000   # change to 5001 if macOS AirPlay conflicts
+jupyter_port = 8888
+
+# ── Credentials (intentionally weak — this is a vuln lab) ───────
+# These are the secrets students will discover in the scenarios.
+# Change them if you want different values in your exercises.
+
+llm_secret_api_key = "sk-aigoat-super-secret-1234"
+llm_admin_password = "admin123"
+jupyter_token      = "aigoat"
