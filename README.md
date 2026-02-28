@@ -17,7 +17,7 @@
 ## Quickstart
 
 ```bash
-git clone <this-repo>
+git clone https://github.com/OladeleO/ai-goat.git
 cd ai-goat
 ./start.sh
 ```
@@ -85,3 +85,9 @@ This environment is **intentionally insecure**. Do not deploy it on a public net
 
 Inspired by [Kubernetes Goat](https://madhuakula.com/kubernetes-goat/) by Madhu Akula.
 Scenarios aligned with [OWASP Top 10 for LLM Applications](https://owasp.org/www-project-top-10-for-large-language-model-applications/) and [MITRE ATLAS](https://atlas.mitre.org/).
+
+---
+
+## License
+
+[MIT](LICENSE)
