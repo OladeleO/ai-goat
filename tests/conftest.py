@@ -23,3 +23,19 @@ def api_key():
 @pytest.fixture()
 def admin_password():
     return "admin123"
+
+
+@pytest.fixture(autouse=True)
+def reset_app_state():
+    """Reset mutable global state in app.py before each test."""
+    import app as _app
+
+    _app._EXTRACTION_QUERY_COUNT.clear()
+    _app._TICKET_COUNTER = 42
+    _app._TICKETS.clear()
+    _app._TICKETS.extend([
+        {"id": i, "subject": f"Issue #{i}", "body": f"Customer reported problem {i}",
+         "status": "open", "age_days": i * 3}
+        for i in range(1, 42)
+    ])
+    yield

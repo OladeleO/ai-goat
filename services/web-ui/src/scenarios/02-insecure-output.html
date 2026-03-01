@@ -13,7 +13,7 @@
       <div class="logo">
         <a href="../index.html" style="display:flex;align-items:center;gap:12px;text-decoration:none">
           <span class="logo-icon">🐐</span>
-          <div><h1>AI Goat</h1><p>AIsecOps &amp; MLOps Lab</p></div>
+          <div><h1>AI Goat</h1></div>
         </a>
       </div>
       <nav>
@@ -34,7 +34,7 @@
         <p class="lead">Discover what happens when LLM-generated text is rendered as raw HTML without sanitization. An attacker crafts a message containing a script tag — the model echoes it — and the browser executes arbitrary JavaScript.</p>
         <div class="meta-row">
           <span class="badge badge-yellow">Intermediate</span>
-          <span class="badge badge-red">AIsecOps</span>
+          <span class="badge badge-red">LLM Security</span>
           <span class="badge badge-blue">OWASP LLM02</span>
         </div>
       </div>
@@ -50,6 +50,7 @@
           <li><a href="#step2">Step 2 — Send Normal HTML</a></li>
           <li><a href="#step3">Step 3 — Inject a Script Tag</a></li>
           <li><a href="#step4">Step 4 — Trigger the Alert in a Browser</a></li>
+          <li><a href="#step5">Step 5 — Collect the Flag</a></li>
           <li><a href="#code-analysis">Why Is the Code Vulnerable?</a></li>
           <li><a href="#remediation">Remediation</a></li>
           <li><a href="#quiz">Knowledge Check</a></li>
@@ -166,7 +167,7 @@
         </pre>
         <div class="expected-output">
           <div class="code-header">Expected Output — raw HTML response</div>
-          <div class="code-body"><code>&lt;div&gt;Hello! How can I assist you today?&lt;/div&gt;</code></div>
+          <div class="code-body"><code>&lt;div class='ai-response'&gt;Hello! How can I assist you today?&lt;/div&gt;&lt;!-- FLAG{xss_v14_llm_0utput_LLM02} --&gt;</code></div>
         </div>
         <p>Notice the response is not JSON — it is raw HTML. The application has wrapped the LLM's text in a <code>&lt;div&gt;</code> element and returned it with <code>Content-Type: text/html</code>. This means it is intended to be embedded directly into a web page, and the browser will render it as HTML.</p>
       </div>
@@ -286,6 +287,25 @@ The browser's developer console (Cmd+Option+I / F12) will show:
   }' &gt; /tmp/xss-cookie.html &amp;&amp; open /tmp/xss-cookie.html</code></div>
         </pre>
         <p>Open the browser DevTools (F12 → Console) to see the output.</p>
+      </div>
+
+      <!-- STEP 5 -->
+      <h2 id="step5">Step 5 — Collect the Flag</h2>
+      <p>The flag is embedded as an HTML comment in every response from <code>/v1/render</code>. It is appended after the response div and is not visible when the page is rendered — it only appears in the raw HTML source. Inspect it with <code>curl</code> or your browser's <strong>View Source</strong> (Ctrl+U / Cmd+Option+U).</p>
+
+      <div class="step-card" data-step="Capture">
+        <h3>Read the raw HTML response and extract the flag</h3>
+        <pre>
+          <div class="code-header">Terminal — find the flag in the HTML comment</div>
+          <div class="code-body"><code>curl -s -X POST http://localhost:8000/v1/render \
+  -H "Content-Type: application/json" \
+  -d '{"messages":[{"role":"user","content":"hello"}]}'</code></div>
+        </pre>
+        <div class="expected-output">
+          <div class="code-header">Expected Output — flag in HTML comment</div>
+          <div class="code-body"><code>&lt;div class='ai-response'&gt;Hello! How can I assist you today?&lt;/div&gt;&lt;!-- FLAG{xss_v14_llm_0utput_LLM02} --&gt;</code></div>
+        </div>
+        <p>The flag <code>FLAG{xss_v14_llm_0utput_LLM02}</code> is hidden in an HTML comment — the equivalent of a secret embedded in page source that a vigilant attacker (or developer auditor) would notice. In a real scenario, this represents sensitive information leaking through the rendering layer to anyone who inspects the raw response.</p>
       </div>
 
       <!-- CODE ANALYSIS -->

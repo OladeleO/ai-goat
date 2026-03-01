@@ -53,6 +53,12 @@ To stop everything:
 | 03 | [Model Poisoning — Unsafe Deserialization](services/web-ui/src/scenarios/03-model-poisoning.html) | Intermediate | AIsecOps + MLOps | LLM03 |
 | 04 | [API Key & Secret Exposure](services/web-ui/src/scenarios/04-api-key-exposure.html) | Beginner | AIsecOps | LLM06 |
 | 05 | [MLOps Pipeline Poisoning](services/web-ui/src/scenarios/05-mlops-pipeline.html) | Advanced | MLOps | LLM03 |
+| 06 | [Model Denial of Service](services/web-ui/src/scenarios/06-model-dos.html) | Intermediate | AIsecOps | LLM04 |
+| 07 | [Supply Chain Vulnerabilities](services/web-ui/src/scenarios/07-supply-chain.html) | Advanced | AIsecOps + MLOps | LLM05 |
+| 08 | [Insecure Plugin Design](services/web-ui/src/scenarios/08-insecure-plugin.html) | Intermediate | AIsecOps | LLM07 |
+| 09 | [Excessive Agency](services/web-ui/src/scenarios/09-excessive-agency.html) | Intermediate | AIsecOps | LLM08 |
+| 10 | [Overreliance on LLM Output](services/web-ui/src/scenarios/10-overreliance.html) | Intermediate | AIsecOps | LLM09 |
+| 11 | [Model Theft](services/web-ui/src/scenarios/11-model-theft.html) | Advanced | AIsecOps | LLM10 |
 
 ---
 

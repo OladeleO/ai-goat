@@ -59,6 +59,12 @@ SCENARIO_HTML = [
     "03-model-poisoning.html",
     "04-api-key-exposure.html",
     "05-mlops-pipeline.html",
+    "06-model-dos.html",
+    "07-supply-chain.html",
+    "08-insecure-plugin.html",
+    "09-excessive-agency.html",
+    "10-overreliance.html",
+    "11-model-theft.html",
 ]
 
 SCENARIO_DIR = ROOT / "services" / "web-ui" / "src" / "scenarios"

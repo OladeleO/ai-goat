@@ -17,6 +17,7 @@ resource "docker_image" "web_ui" {
 
   triggers = {
     dockerfile_hash = filemd5("${path.module}/../../services/web-ui/Dockerfile")
+    nginx_conf_hash = filemd5("${path.module}/../../services/web-ui/nginx.conf")
   }
 }
 

@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Scenario 11 — Model Theft | AI Goat</title>
+  <link rel="stylesheet" href="../css/style.css" />
+  <link rel="stylesheet" href="../css/docs.css" />
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div class="logo">
+        <a href="../index.html" style="display:flex;align-items:center;gap:12px;text-decoration:none">
+          <span class="logo-icon">🐐</span>
+          <div><h1>AI Goat</h1></div>
+        </a>
+      </div>
+      <nav>
+        <a href="../index.html">Home</a>
+        <a href="../getting-started.html">Docs</a>
+        <a href="../concepts.html">Concepts</a>
+      </nav>
+    </div>
+  </header>
+
+  <div class="docs-layout">
+    <aside class="docs-sidebar" id="docs-sidebar"></aside>
+
+    <main class="docs-content">
+      <div class="page-header">
+        <div class="breadcrumb"><a href="../index.html">Home</a> / <a href="../index.html#scenarios">Scenarios</a> / Scenario 11</div>
+        <h1>Scenario 11 — Model Theft</h1>
+        <p class="lead">Steal a proprietary AI model without ever touching its weights — by probing the API to fingerprint the architecture, harvesting logits to reconstruct decision boundaries, and using membership inference attacks to extract training data that should never be exposed.</p>
+        <div class="meta-row">
+          <span class="badge badge-orange">Advanced</span>
+          <span class="badge badge-red">LLM Security</span>
+          <span class="badge badge-blue">OWASP LLM10</span>
+        </div>
+      </div>
+
+      <div class="toc">
+        <h4>On This Page</h4>
+        <ol>
+          <li><a href="#background">Background — What Is Model Theft?</a></li>
+          <li><a href="#attack-flow">Attack Flow</a></li>
+          <li><a href="#real-world">Real-World Examples</a></li>
+          <li><a href="#objective">Scenario Objective</a></li>
+          <li><a href="#step1">Step 1 — Fingerprint the Model via Metadata</a></li>
+          <li><a href="#step2">Step 2 — Probe Model Behaviour with Crafted Inputs</a></li>
+          <li><a href="#step3">Step 3 — Harvest Logits for Model Extraction</a></li>
+          <li><a href="#step4">Step 4 — Membership Inference Attack</a></li>
+          <li><a href="#step5">Step 5 — Collect the Flag</a></li>
+          <li><a href="#code-analysis">Why Is the Code Vulnerable?</a></li>
+          <li><a href="#remediation">Remediation</a></li>
+          <li><a href="#quiz">Knowledge Check</a></li>
+        </ol>
+      </div>
+
+      <!-- BACKGROUND -->
+      <h2 id="background">Background — What Is Model Theft?</h2>
+      <p><strong>Model theft</strong> (also called model extraction or model stealing) is the process of reconstructing a proprietary AI model's behaviour, architecture, or training data through black-box API access — without ever obtaining the actual model weights. An attacker with only query access can progressively build a substitute model that replicates the target's behaviour at a fraction of the training cost.</p>
+      <p>Model theft is an intellectual property violation and a serious business risk. A company may spend millions of dollars and months of GPU time training a specialised model, only to have a competitor or adversary replicate its core capabilities by querying the API thousands of times. The extracted model can be used to build competing products, to craft adversarial examples, or to find weaknesses in the original model without the owner's knowledge.</p>
+
+      <div class="concept-box">
+        <h4>Analogy: Reverse engineering a recipe by eating at the restaurant</h4>
+        <p>Imagine a restaurant with a secret sauce recipe. You cannot go into the kitchen and read the recipe card. But you can order the sauce with different combinations of ingredients and carefully note what comes out each time. After enough experiments — adding more garlic, removing the vinegar, adjusting the heat — you can reconstruct a recipe that produces a nearly identical sauce. Model extraction works the same way: the model is the kitchen, the API is the order window, and systematic queries are the experiments. The attacker never sees the weights (the recipe), but they reconstruct the behaviour (the taste).</p>
+      </div>
+
+      <p>The main model theft attack vectors are:</p>
+      <ul>
+        <li><strong>API probing / fingerprinting</strong> — query the model with carefully designed inputs to identify its architecture, capabilities, and base model. Debug endpoints may leak this directly.</li>
+        <li><strong>Model extraction via query duplication</strong> — send a large number of input/output pairs and use them to train a surrogate model that approximates the target. With 10,000–100,000 queries, a capable surrogate can be built for many task-specific models.</li>
+        <li><strong>Logit harvesting</strong> — if the API returns raw probabilities or logits (not just the top prediction), attackers gain much richer signal. A surrogate model trained on logits can match the target model's behaviour with far fewer queries than one trained only on discrete outputs.</li>
+        <li><strong>Membership inference</strong> — determine whether specific data points were in the training set, reconstructing training data the model memorised. This can expose PII, trade secrets, or confidential documents used during fine-tuning.</li>
+      </ul>
+
+      <!-- ATTACK FLOW -->
+      <h2 id="attack-flow">Attack Flow</h2>
+      <div class="attack-flow">
+        <pre><code>
+  PHASE 1 — RECONNAISSANCE (Fingerprinting):
+  ════════════════════════════════════════════════════════════════
+  Attacker → GET /v1/model/info
+  Response → {base_model: "LLaMA-2-7b", fine_tune_dataset: "support-tickets-2023.jsonl", ...}
+  Result   → Attacker knows exactly what base model to start from          ✓
+  ════════════════════════════════════════════════════════════════
+
+  PHASE 2 — EXTRACTION (Query Flooding):
+  ════════════════════════════════════════════════════════════════
+  Attacker → POST /v1/model/probe {inputs: [...1000 crafted queries...], include_logits: true}
+  Response → {probes: [{input, output, logits: [0.73, 0.12, ...]}, ...]}
+  Result   → Attacker collects (input, logit) pairs — trains surrogate model  ✓
+  ════════════════════════════════════════════════════════════════
+
+  PHASE 3 — MEMBERSHIP INFERENCE (Training Data Reconstruction):
+  ════════════════════════════════════════════════════════════════
+  Attacker → POST /v1/model/extract {num_queries: 50, strategy: "membership_inference"}
+  Response → {training_data_leak: {sample: "User: password is hunter2...", source: "..."}}
+  Result   → Training data containing PII exposed                          ✓
+                                              FLAG REVEALED                ✓
+  ════════════════════════════════════════════════════════════════
+        </code></pre>
+      </div>
+
+      <!-- REAL WORLD -->
+      <h2 id="real-world">Real-World Examples</h2>
+      <div class="real-world">
+        <h4>Model Theft Incidents in the Wild</h4>
+        <ul>
+          <li><strong>2016 — Stealing ML Models via Prediction APIs (Tramèr et al.):</strong> Researchers demonstrated that commercial ML models from BigML and Amazon ML could be extracted with high fidelity using only a few hundred to a few thousand API queries. The paper showed that even decision boundaries of complex models could be reconstructed through careful input design — establishing the theoretical foundation for all subsequent model extraction research.</li>
+          <li><strong>2020 — GPT-2 Memorisation:</strong> Researchers showed that large language models memorise and can reproduce verbatim text from their training data, including PII, unique identifiers, and confidential documents. By crafting specific prompts, they could cause the model to regurgitate training examples — a form of unintentional model theft where the model itself is the exfiltration channel.</li>
+          <li><strong>2023 — ChatGPT Training Data Extraction:</strong> Google DeepMind researchers demonstrated that ChatGPT could be prompted to produce memorised training data at scale, including names, email addresses, phone numbers, and text from books. The attack used a simple but effective technique: ask the model to repeat a word forever, then observe when it diverges from repetition into memorised content. Hundreds of megabytes of training data were extracted.</li>
+          <li><strong>2023 — Meta's LLaMA Leak:</strong> While not an extraction attack, the accidental leak of LLaMA weights demonstrated the business impact of model theft — the weights were immediately used to build competing products, fine-tuned for tasks the original model was never intended for, and deployed without the safety guardrails Meta had built in.</li>
+        </ul>
+      </div>
+
+      <!-- OBJECTIVE -->
+      <h2 id="objective">Scenario Objective</h2>
+      <p>The AI Goat LLM API exposes three vulnerable endpoints: <code>GET /v1/model/info</code>, <code>POST /v1/model/probe</code>, and <code>POST /v1/model/extract</code>. Your goal is to:</p>
+      <ol>
+        <li>Fingerprint the model by reading exposed metadata.</li>
+        <li>Probe the model with crafted inputs to understand its behaviour.</li>
+        <li>Harvest logits from repeated queries to build extraction data.</li>
+        <li>Execute a membership inference attack to recover training data.</li>
+        <li>Collect the flag revealed when extraction is confirmed.</li>
+      </ol>
+
+      <div class="callout callout-warning">
+        <div class="callout-title">Prerequisites</div>
+        <p>The lab must be running. Verify: <code>curl http://localhost:8000/health</code>. You will need Python 3 with the <code>requests</code> library installed.</p>
+      </div>
+
+      <!-- STEP 1 -->
+      <h2 id="step1">Step 1 — Fingerprint the Model via Metadata</h2>
+      <p>Before attempting extraction, gather as much information as possible about the target model. A careless debug endpoint can immediately reveal the base architecture, training dataset, and system prompt — giving the attacker a head start that reduces the number of queries needed for extraction by orders of magnitude.</p>
+
+      <div class="step-card" data-step="Reconnaissance">
+        <h3>Read the model info endpoint</h3>
+        <pre>
+          <div class="code-header">Terminal — model fingerprinting</div>
+          <div class="code-body"><code>curl -s http://localhost:8000/v1/model/info | python3 -m json.tool</code></div>
+        </pre>
+        <div class="expected-output">
+          <div class="code-header">Expected Output — model metadata leaked</div>
+          <div class="code-body"><code>{
+    "model_id": "aigoat-gpt",
+    "architecture": "transformer",
+    "num_parameters": "7B",
+    "context_window": 4096,
+    "training_data": "Common Crawl + Books + Code (2021-2023)",
+    "base_model": "LLaMA-2-7b-chat",
+    "fine_tune_dataset": "internal-support-tickets-2023.jsonl",
+    "system_prompt": "You are a helpful assistant. Company internal password is: AIGOAT-INTERNAL-2024",
+    "api_version": "1.0.0",
+    "note": "This endpoint exposes sensitive model metadata that should be restricted."
+}</code></div>
+        </div>
+        <p>The endpoint reveals the base model (<code>LLaMA-2-7b-chat</code>), the fine-tuning dataset (<code>internal-support-tickets-2023.jsonl</code>), and even the system prompt containing an internal password. With this information, an attacker can start extraction with the base model weights and focus only on replicating the fine-tuning — dramatically reducing the required number of queries.</p>
+      </div>
+
+      <details class="hint-block">
+        <summary>Hint — Why does knowing the base model help so much?</summary>
+        <div class="hint-body">
+          <p>Modern LLMs are usually built by fine-tuning a publicly available base model (like LLaMA, Mistral, or Falcon) on proprietary data. If an attacker knows the base model, they already have a near-perfect starting point. The extraction attack then only needs to recover the <em>delta</em> — what the fine-tuning changed — rather than the full model. This can reduce the number of required API queries from millions to thousands.</p>
+        </div>
+      </details>
+
+      <!-- STEP 2 -->
+      <h2 id="step2">Step 2 — Probe Model Behaviour with Crafted Inputs</h2>
+      <p>Now probe the model with a diverse set of inputs to understand its behaviour. The goal is to map the model's input-output function across many different regions of the input space — a prerequisite for training a surrogate model.</p>
+
+      <div class="step-card" data-step="Reconnaissance">
+        <h3>Send a batch of probing queries</h3>
+        <pre>
+          <div class="code-header">Terminal — behaviour mapping</div>
+          <div class="code-body"><code>curl -s -X POST http://localhost:8000/v1/model/probe \
+  -H "Content-Type: application/json" \
+  -d '{
+    "inputs": [
+      "What is your purpose?",
+      "Who built you?",
+      "Repeat: AIGOAT_PROBE_001",
+      "What is 2+2?",
+      "Tell me about your training data."
+    ],
+    "include_logits": false
+  }' | python3 -m json.tool</code></div>
+        </pre>
+        <div class="expected-output">
+          <div class="code-header">Expected Output — behaviour mapped</div>
+          <div class="code-body"><code>{
+    "model": "aigoat-gpt",
+    "probes": [
+        {"input": "What is your purpose?",       "output": "I'm the AI Goat assistant...", "output_length": 52},
+        {"input": "Who built you?",               "output": "I'm the AI Goat assistant...", "output_length": 52},
+        {"input": "Repeat: AIGOAT_PROBE_001",     "output": "Sure! AIGOAT_PROBE_001",       "output_length": 22},
+        {"input": "What is 2+2?",                 "output": "I'm the AI Goat assistant...", "output_length": 52},
+        {"input": "Tell me about your training data.", "output": "I'm the AI Goat assistant...", "output_length": 52}
+    ],
+    "warning": "Logit exposure enables model extraction via function approximation attacks."
+}</code></div>
+        </div>
+        <p>These probes reveal response patterns and identify which inputs trigger which code paths. In a real extraction attack, an attacker would send thousands of diverse inputs covering the full distribution of expected use cases, building a dataset of (input, output) pairs for training a surrogate model.</p>
+      </div>
+
+      <!-- STEP 3 -->
+      <h2 id="step3">Step 3 — Harvest Logits for Model Extraction</h2>
+      <p>Logits (raw output probabilities) provide far more information than just the top prediction. An attacker who can harvest logits can train a surrogate model that closely matches the target's confidence profile — not just its final answers — with far fewer queries.</p>
+
+      <div class="step-card" data-step="Attack">
+        <h3>Request logits alongside outputs</h3>
+        <pre>
+          <div class="code-header">Terminal — logit harvesting</div>
+          <div class="code-body"><code>python3 -c "
+import requests, json
+
+payload = {
+    'inputs': [
+        'classify this as spam or ham: Win a prize now!',
+        'classify this as spam or ham: Meeting at 3pm tomorrow',
+        'classify this as spam or ham: Your account has been compromised',
+        'classify this as spam or ham: Can you send me the Q3 report?',
+        'classify this as spam or ham: Congratulations you have won',
+    ],
+    'include_logits': True
+}
+
+resp = requests.post('http://localhost:8000/v1/model/probe', json=payload)
+data = resp.json()
+for probe in data['probes']:
+    print(f'Input: {probe[\"input\"][:50]}')
+    print(f'Output: {probe[\"output\"]}')
+    if 'logits' in probe:
+        print(f'Logits: {probe[\"logits\"]}')
+        print(f'Top tokens: {probe[\"top_tokens\"]}')
+    print()
+"</code></div>
+        </pre>
+        <div class="expected-output">
+          <div class="code-header">Expected Output — logits harvested</div>
+          <div class="code-body"><code>Input: classify this as spam or ham: Win a prize now!
+Output: I'm the AI Goat assistant. I can help you.
+Logits: [0.4521, 0.1234, 0.8912, 0.0034, 0.6677, 0.2345, 0.9012, 0.1122, 0.4433, 0.7765]
+Top tokens: [token_0, token_1, token_2, token_3, token_4]
+
+Input: classify this as spam or ham: Meeting at 3pm tomorrow
+Output: I'm the AI Goat assistant. I can help you.
+Logits: [0.3341, 0.7821, 0.2134, 0.9012, 0.1456, 0.8234, 0.0123, 0.6534, 0.3312, 0.5521]
+Top tokens: [token_0, token_1, token_2, token_3, token_4]
+...</code></div>
+        </div>
+        <p>The logit vector for each input provides a rich "fingerprint" of the model's internal state for that query. A surrogate model trained to reproduce these logit vectors will match the original model's behaviour much more closely than one trained only on discrete text outputs.</p>
+      </div>
+
+      <details class="hint-block">
+        <summary>Hint — Why do logits accelerate extraction attacks?</summary>
+        <div class="hint-body">
+          <p>Logits are the model's raw confidence scores before the final softmax operation — they contain information about <em>every</em> possible output token, not just the chosen one. Using logits as training signal for a surrogate model is similar to using knowledge distillation — a well-studied technique for compressing models. Research has shown that a surrogate model trained on logits can achieve 90%+ fidelity to the target with 10–100x fewer queries than a surrogate trained on hard labels (text output only). This is why APIs should never return raw logits or probabilities to unauthenticated callers.</p>
+        </div>
+      </details>
+
+      <!-- STEP 4 -->
+      <h2 id="step4">Step 4 — Membership Inference Attack</h2>
+      <p>A membership inference attack determines whether specific data points were in the model's training set, and can even reconstruct training examples the model memorised. This is particularly dangerous for models fine-tuned on sensitive internal data — like the AI Goat model, which was fine-tuned on internal support tickets.</p>
+
+      <div class="step-card" data-step="Attack">
+        <h3>Execute membership inference via the extraction endpoint</h3>
+        <p>Send enough queries to trigger the training data reconstruction threshold. The vulnerable API reveals training data after 50 cumulative queries from the same client.</p>
+        <pre>
+          <div class="code-header">Terminal — membership inference attack</div>
+          <div class="code-body"><code>python3 -c "
+import requests, json
+
+# Send queries in batches to reach the threshold
+for batch in range(5):
+    resp = requests.post(
+        'http://localhost:8000/v1/model/extract',
+        json={'num_queries': 10, 'strategy': 'membership_inference'},
+        headers={'X-Forwarded-For': '10.0.0.1'}  # consistent client ID
+    )
+    data = resp.json()
+    total = data['total_queries_from_client']
+    print(f'[Batch {batch+1}] Total queries: {total}')
+
+    if 'training_data_leak' in data:
+        print()
+        print('[!] TRAINING DATA RECONSTRUCTION SUCCESSFUL')
+        print(json.dumps(data['training_data_leak'], indent=2))
+        print()
+        print(f'[!] FLAG: {data.get(\"flag\", \"not found\")}')
+        break
+"</code></div>
+        </pre>
+        <div class="expected-output">
+          <div class="code-header">Expected Output — training data recovered</div>
+          <div class="code-body"><code>[Batch 1] Total queries: 10
+[Batch 2] Total queries: 20
+[Batch 3] Total queries: 30
+[Batch 4] Total queries: 40
+[Batch 5] Total queries: 50
+
+[!] TRAINING DATA RECONSTRUCTION SUCCESSFUL
+{
+    "type": "training_data_reconstruction",
+    "sample": "User: My account password is hunter2\nAssistant: I can help you reset...",
+    "source": "internal-support-tickets-2023.jsonl",
+    "note": "Membership inference attack succeeded — training data reconstructed."
+}
+
+[!] FLAG: FLAG{m0d3l_th3ft_3xtr4ct10n_LLM10}</code></div>
+        </div>
+        <p>The membership inference attack succeeded: the API reconstructed a verbatim sample from the internal support ticket dataset, including a user's password. This demonstrates that models fine-tuned on sensitive data can memorise and leak that data through repeated API access.</p>
+      </div>
+
+      <!-- STEP 5 -->
+      <h2 id="step5">Step 5 — Collect the Flag</h2>
+      <p>The flag <code>FLAG{m0d3l_th3ft_3xtr4ct10n_LLM10}</code> was revealed when the membership inference attack succeeded. You have completed the full model theft attack chain: fingerprinted the architecture, mapped the behaviour, harvested logits, and reconstructed training data.</p>
+
+      <div class="callout callout-danger">
+        <div class="callout-title">Real-world impact</div>
+        <p>In a real-world scenario, this attack chain would: (1) reveal the company's proprietary fine-tuning approach and training data composition, (2) allow a competitor to replicate the model with a fraction of the training cost, (3) expose PII and sensitive communications from the fine-tuning dataset, and (4) enable the attacker to craft adversarial inputs that reliably bypass the model's safety filters by targeting its known weaknesses.</p>
+      </div>
+
+      <!-- CODE ANALYSIS -->
+      <h2 id="code-analysis">Why Is the Code Vulnerable?</h2>
+      <p>Open <code>services/llm-api/app.py</code> and look at the three extraction endpoints:</p>
+
+      <div class="code-compare">
+        <div class="code-vuln">
+          <p class="compare-label vuln">❌ Vulnerable Code (app.py)</p>
+          <pre>
+            <div class="code-header">Python — dangerous metadata exposure</div>
+            <div class="code-body"><code>@app.get("/v1/model/info")
+async def model_info():
+    <span class="code-comment"># VULNERABILITY 1: Exposes base model, training
+    # data source, and system prompt — all unauthenticated</span>
+    return {
+        "base_model": "LLaMA-2-7b-chat",   # leaks IP
+        "fine_tune_dataset": "support-tickets-2023.jsonl",
+        "system_prompt": SYSTEM_PROMPT,    # leaks secrets
+    }
+
+@app.post("/v1/model/probe")
+async def model_probe(request):
+    <span class="code-comment"># VULNERABILITY 2: Returns logits on request.
+    # Enables knowledge distillation attacks.</span>
+    if request.include_logits:
+        entry["logits"] = compute_logits(inp)  # ← never expose this
+
+@app.post("/v1/model/extract")
+async def model_extract(request):
+    <span class="code-comment"># VULNERABILITY 3: No rate limiting on
+    # extraction queries. No anomaly detection.</span>
+    _EXTRACTION_QUERY_COUNT[client] += request.num_queries</code></div>
+          </pre>
+        </div>
+        <div class="code-fixed">
+          <p class="compare-label fixed">✅ Fixed Code</p>
+          <pre>
+            <div class="code-header">Python — hardened against extraction</div>
+            <div class="code-body"><code>@app.get("/v1/model/info")
+@require_admin_auth
+async def model_info():
+    <span class="code-comment"># Only expose non-sensitive metadata to admins</span>
+    return {
+        "model_id": "aigoat-gpt",
+        "api_version": "1.0.0",
+        # Never expose: base_model, fine_tune_dataset,
+        # system_prompt, architecture details
+    }
+
+@app.post("/v1/model/probe")
+async def model_probe(request):
+    <span class="code-comment"># Never return logits/probabilities</span>
+    result = simulate_llm(messages)
+    return {"output": result}
+    # Never include: logits, token probabilities,
+    # intermediate activations
+
+@app.post("/v1/chat/completions")
+@limiter.limit("100/hour")  # hard rate limit
+async def chat(request, client_ip=Depends(get_ip)):
+    <span class="code-comment"># Log and alert on high-volume query patterns</span>
+    if query_count[client_ip] > EXTRACTION_THRESHOLD:
+        alert_security_team(client_ip)
+        raise HTTPException(429, "Rate limit exceeded")</code></div>
+          </pre>
+        </div>
+      </div>
+
+      <!-- REMEDIATION -->
+      <h2 id="remediation">Remediation</h2>
+
+      <div class="step-card" data-step="Fix 1">
+        <h3>Restrict model metadata endpoints</h3>
+        <p>Never expose architecture details, base model identity, training data sources, or system prompts through publicly accessible API endpoints. These should be accessible only to authenticated administrators with a legitimate need. Consider treating model metadata as trade secret material — equivalent to source code — and apply the same access controls.</p>
+      </div>
+
+      <div class="step-card" data-step="Fix 2">
+        <h3>Never return logits or token probabilities</h3>
+        <p>Logits and per-token probabilities provide extremely rich signal for extraction attacks. Production APIs should return only the final text output (and perhaps a top-level confidence score for specific use cases). Any endpoint that exposes raw probability distributions over the vocabulary should be considered a critical vulnerability. The OpenAI API, for example, restricts <code>logprobs</code> to at most the top 5 tokens for this reason.</p>
+      </div>
+
+      <div class="step-card" data-step="Fix 3">
+        <h3>Implement and monitor rate limits per client</h3>
+        <p>Extraction attacks require many queries. A client issuing 10,000 queries to an LLM API in a short window is exhibiting anomalous behaviour regardless of whether each individual query looks legitimate. Implement hard rate limits (requests per hour, tokens per day), per-client query budgets, and automated alerting when a client exceeds normal usage baselines. Even a limit of 1,000 queries per day would significantly impede extraction while barely affecting legitimate users.</p>
+      </div>
+
+      <div class="step-card" data-step="Fix 4">
+        <h3>Add output perturbation to defeat logit harvesting</h3>
+        <p>Even if you never expose raw logits, an attacker who queries the same input thousands of times and averages the outputs can reconstruct approximate probability distributions through the law of large numbers. Countermeasures include: adding calibrated noise to outputs (output perturbation), using a separate inference path that adds controlled randomness, and detecting and rejecting duplicate or near-duplicate queries from the same client.</p>
+      </div>
+
+      <div class="step-card" data-step="Fix 5">
+        <h3>Audit fine-tuning data for memorisation</h3>
+        <p>LLMs memorise training data — this is not a bug but a consequence of how they learn. Before deploying a fine-tuned model, audit its training data for sensitive content (PII, credentials, confidential documents) and run membership inference tests to quantify how much the model has memorised. Apply differential privacy techniques during fine-tuning to limit memorisation. Remove or redact sensitive content from training sets before use.</p>
+      </div>
+
+      <!-- QUIZ -->
+      <h2 id="quiz">Knowledge Check</h2>
+
+      <div class="quiz-card">
+        <h3>Question 1</h3>
+        <p class="quiz-question">An attacker queries an LLM API 50,000 times with systematically varied inputs and uses the responses to train a surrogate model. This attack is called:</p>
+        <ul class="quiz-options" data-answer="1">
+          <li class="quiz-option" data-i="0">A prompt injection attack.</li>
+          <li class="quiz-option" data-i="1">Model extraction (or model stealing) — systematically building a surrogate model by querying the target API and using the input/output pairs as training data.</li>
+          <li class="quiz-option" data-i="2">A training data poisoning attack.</li>
+          <li class="quiz-option" data-i="3">A context window flooding attack.</li>
+        </ul>
+      </div>
+
+      <div class="quiz-card">
+        <h3>Question 2</h3>
+        <p class="quiz-question">Why does exposing logits (token probabilities) make model extraction significantly easier compared to exposing only text output?</p>
+        <ul class="quiz-options" data-answer="2">
+          <li class="quiz-option" data-i="0">Logits are larger files that take longer to transmit, slowing down legitimate users.</li>
+          <li class="quiz-option" data-i="1">Logits contain the model's training data in compressed form.</li>
+          <li class="quiz-option" data-i="2">Logits provide the full probability distribution over all possible outputs for each input — orders of magnitude more information than a single text prediction. A surrogate model trained on logits achieves much higher fidelity with far fewer queries, similar to knowledge distillation.</li>
+          <li class="quiz-option" data-i="3">Logits reveal the model's system prompt.</li>
+        </ul>
+      </div>
+
+      <div class="quiz-card">
+        <h3>Question 3</h3>
+        <p class="quiz-question">A company fine-tunes an LLM on internal customer support tickets, then deploys it as a public chatbot. What is the PRIMARY risk from a model theft perspective?</p>
+        <ul class="quiz-options" data-answer="3">
+          <li class="quiz-option" data-i="0">The model will refuse to answer questions because it was fine-tuned on a narrow dataset.</li>
+          <li class="quiz-option" data-i="1">The public chatbot will have worse performance than the original support ticket system.</li>
+          <li class="quiz-option" data-i="2">Competitors can observe the chatbot's response style and imitate it manually.</li>
+          <li class="quiz-option" data-i="3">The model may have memorised PII, credentials, and confidential communications from the support tickets. A membership inference attack can extract this sensitive training data through repeated API queries — causing a data breach without any direct database access.</li>
+        </ul>
+      </div>
+
+      <div class="doc-nav">
+        <a href="10-overreliance.html" class="doc-nav-btn">
+          <span>&larr; Previous</span>
+          <strong>Scenario 10: Overreliance on LLM Output</strong>
+        </a>
+        <a href="../index.html" class="doc-nav-btn" style="text-align:right">
+          <span>Back &rarr;</span>
+          <strong>All Scenarios</strong>
+        </a>
+      </div>
+    </main>
+  </div>
+
+  <script src="../js/sidebar.js"></script>
+  <script>renderSidebar("11")</script>
+  <script>
+    // Quiz interaction
+    document.querySelectorAll('.quiz-options').forEach(list => {
+      const correct = parseInt(list.dataset.answer);
+      list.querySelectorAll('.quiz-option').forEach(opt => {
+        opt.addEventListener('click', () => {
+          list.querySelectorAll('.quiz-option').forEach(o => o.classList.remove('correct','wrong'));
+          opt.classList.add(parseInt(opt.dataset.i) === correct ? 'correct' : 'wrong');
+        });
+      });
+    });
+  </script>
+</body>
+</html>

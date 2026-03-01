@@ -88,6 +88,15 @@ credentials.json
 .Trashes
 Thumbs.db
 desktop.ini
+
+# ── Scenario working directories ─────────────────────────────
+# Students may create files while working through scenarios
+scenarios/*/
+!scenarios/*/
+# Keep the empty scenario dirs but ignore contents
+scenarios/**/*
+!scenarios/**/
+
 .idea/
 .vscode/
 *.swp
